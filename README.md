@@ -36,8 +36,8 @@ Every dependency is pinned exactly and is MIT, Apache-2.0, BSD or ISC.
   consumes each package.
 - [`docs/conventions.md`](docs/conventions.md): the family's rules for commits, releases, changelogs, decision records,
   READMEs, CLAUDE.md files and sites.
-- [`docs/family.md`](docs/family.md): the family loop and the words intentset.org, streamlane.app and driftline.app
-  share, which each site draws and tests from.
+- [`docs/family.md`](docs/family.md): the family loop and the words streamlane.app and driftline.app share, which
+  each draws and tests from; intentset.org names neither product.
 - Each package's README, which is its page on npm.
 
 ## Layout

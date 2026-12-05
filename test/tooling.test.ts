@@ -280,7 +280,8 @@ describe("the family conventions", () => {
 describe("the family loop", () => {
   // Gary's decisions 8 and 18 of 2026-11-25: three parts, in this order, each with its product and that product's
   // family label. Each product site holds these same literals in its own test and names docs/family.md as their source,
-  // so a change here is a change to three sites, made on purpose.
+  // so a change here is a change to both product sites, made on purpose. intentset.org draws none of it (intentset#155,
+  // confirmed by Gary 2026-12-04).
   const parts = [
     { part: "Intent written down", product: "Intentset", label: "Open source · Early release" },
     { part: "Carried to production on evidence", product: "Streamlane", label: "Product · In development" },
@@ -319,6 +320,12 @@ describe("the family loop", () => {
     expect(text).toContain("A pass counts while what it checked is unchanged");
     expect(text).not.toMatch(/counts only at|only a pass on the commit/i);
     expect(text).toContain('"None of the three needs the others."');
+  });
+
+  it("keeps intentset.org out of the loop", async () => {
+    const text = await family();
+    expect(text).toContain("intentset.org names neither Streamlane nor Driftline and draws no family loop");
+    expect(text).not.toMatch(/intentset\.org the first|all three sites|What intentset\.org, streamlane\.app/);
   });
 });
 
