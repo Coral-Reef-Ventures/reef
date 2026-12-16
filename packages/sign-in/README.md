@@ -25,3 +25,30 @@ export const handler = createPreTokenHandler({
 
 `resolvePerson`, `identityKey`, `normalizedEmail`, `userPoolIssuer` and `newPersonId` are exported for a product's
 backfill, which links the people it already has before it relies on the claim.
+
+## The stack
+
+`@coralreefventures/sign-in/stack` is the family sign-in as a CDK stack (`aws-cdk-lib` and `constructs` are optional
+peers at the versions the products pin). One per environment, deployed by each product's chain before its own
+backends, under one stack name:
+
+```ts
+import { olderVersionProblem, SignInStack, signInVersion } from "@coralreefventures/sign-in/stack";
+
+new SignInStack(app, "FamilySignIn", {
+  parameterPrefix: "/family/sign-in/branch/main",
+  userPoolArns: [poolArn],
+  adoptSubjectFrom: [userPoolIssuer(region, poolId)],
+});
+```
+
+- **People** (`personId`) and **SignIns** (`identity`, with the sparse index `byVerifiedEmail`) are retained, protected
+  from deletion and recoverable to a point in time: a sign-in record outlives any stack.
+- The trigger (Node 22, arm64) may be invoked by each pool in `userPoolArns`; a pool names it as
+  `<prefix>/trigger-arn` with `LambdaVersion: "V2_0"`. An alarm fires on any error, since an error refuses a sign-in.
+- It publishes `<prefix>/people-table`, `/identities-table`, `/trigger-arn` and `/version`. Before deploying, a chain
+  reads `/version` and stops on `olderVersionProblem(deployed, signInVersion)`, so two products pinning different
+  versions never take it backwards.
+
+`createDynamoStore({ client, peopleTable, identitiesTable })` is the store the trigger uses, exported for a product's
+backfill.

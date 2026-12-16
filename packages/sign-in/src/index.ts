@@ -1,3 +1,4 @@
+export { createDynamoStore, type DynamoStoreConfig, tableKeys } from "./dynamo-store";
 export {
   identityKey,
   newPersonId,

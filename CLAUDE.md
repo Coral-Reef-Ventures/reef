@@ -67,7 +67,10 @@ packages/
                sign-in is in every token as `person_id`, and resolvePerson, which finds or makes that person: a linked
                sign-in is its person, a vouched email links a first sign-in to the person who has it, anything else is
                a new ULID, or keeps its subject where its issuer is adopted (a product's people from before). The store
-               is passed in. Streamlane ADR 0147 is why: one person across the family's products.
+               is passed in; createDynamoStore is the tables'. `./stack` is SignInStack, the tables (retained,
+               deletion-protected) and the trigger, publishing its names under an SSM prefix, and
+               olderVersionProblem, which a deploy chain asks first. Streamlane ADR 0147 is why: one person across
+               the family's products.
 tools/
   sites/       `sites`, the launcher for every site on the family's port map (2026-10-05): sites (a bash shim, so a
                symlink such as ~/.local/bin/sites finds it) runs sites.ts by type stripping; config.ts is the map, and
@@ -235,6 +238,11 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
 - `@types/aws-lambda` 8.10.163 (dependency, `contact`), 2026-10-04: its handler's signature is typed with it.
 - `@playwright/test` 1.63.0 (optional peer, `site-tools`, for Chromium's path at run time; dev, root, since 0.2.0),
   2026-10-04: the door gate's browser suite in three browsers (the door plan names it).
+- `@aws-sdk/client-dynamodb` 3.1141.0 (dependency, `sign-in`), 2026-12-16: the store that keeps people and their
+  sign-ins. Apache-2.0.
+- `aws-cdk-lib` 2.266.0 and `constructs` 10.8.1 (optional peer and dev, `sign-in`), 2026-12-16: the family sign-in's
+  stack, from `@coralreefventures/sign-in/stack`; each product brings its own at these versions. Apache-2.0. Approved
+  by Gary for Streamlane SL-1331.
 
 ## Status
 

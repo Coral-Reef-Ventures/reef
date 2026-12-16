@@ -27,9 +27,27 @@
     "README.md"
   ],
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./stack": "./src/stack.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1141.0",
     "@types/aws-lambda": "8.10.163"
+  },
+  "devDependencies": {
+    "aws-cdk-lib": "2.266.0",
+    "constructs": "10.8.1"
+  },
+  "peerDependencies": {
+    "aws-cdk-lib": "2.266.0",
+    "constructs": "10.8.1"
+  },
+  "peerDependenciesMeta": {
+    "aws-cdk-lib": {
+      "optional": true
+    },
+    "constructs": {
+      "optional": true
+    }
   }
 }
