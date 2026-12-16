@@ -33,6 +33,12 @@ importers:
         specifier: 8.10.163
         version: 8.10.163
 
+  packages/sign-in:
+    dependencies:
+      '@types/aws-lambda':
+        specifier: 8.10.163
+        version: 8.10.163
+
   packages/site:
     dependencies:
       '@mantine/core':

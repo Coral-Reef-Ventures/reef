@@ -44,7 +44,7 @@ const packageDirs = async () => {
 const exact = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
 
 describe("the packages", () => {
-  it("are the four the family shares, and the release script names each one, in dependency order", async () => {
+  it("are the five the family shares, and the release script names each one, in dependency order", async () => {
     const rootPkg = await read("package.json");
     const named = [...(rootPkg.scripts?.release ?? "").matchAll(/--filter (@coralreefventures\/[a-z-]+)/g)].map(
       (match) => match[1],
@@ -52,6 +52,7 @@ describe("the packages", () => {
     expect(named).toEqual([
       "@coralreefventures/theme",
       "@coralreefventures/contact",
+      "@coralreefventures/sign-in",
       "@coralreefventures/site-tools",
       "@coralreefventures/site",
     ]);

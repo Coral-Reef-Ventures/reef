@@ -63,6 +63,11 @@ packages/
                deliver function. (The brief guessed recipient, subject and origin as the parameters; the two
                handlers differed only in their field tables, and CORS lives on the function URL in each product's
                backend.ts, so those are not here.)
+  sign-in/     createPreTokenHandler(config), a user pool's version-2 pre-token-generation trigger that puts the person a
+               sign-in is in every token as `person_id`, and resolvePerson, which finds or makes that person: a linked
+               sign-in is its person, a vouched email links a first sign-in to the person who has it, anything else is
+               a new ULID, or keeps its subject where its issuer is adopted (a product's people from before). The store
+               is passed in. Streamlane ADR 0147 is why: one person across the family's products.
 tools/
   sites/       `sites`, the launcher for every site on the family's port map (2026-10-05): sites (a bash shim, so a
                symlink such as ~/.local/bin/sites finds it) runs sites.ts by type stripping; config.ts is the map, and

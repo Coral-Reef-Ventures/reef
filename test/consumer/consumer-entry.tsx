@@ -5,6 +5,7 @@
  * check under plain Node.
  */
 import { createContactHandler } from "@coralreefventures/contact";
+import { createPreTokenHandler, resolvePerson } from "@coralreefventures/sign-in";
 import { AreaCards, AreaNav, createSite, page, Section, Status, SubNav } from "@coralreefventures/site";
 import { clientPackages } from "@coralreefventures/site/testing";
 import { canonicalNext, createStaticServer, pagesFromSitemap, serve } from "@coralreefventures/site-tools";
@@ -30,8 +31,20 @@ export const contact = createContactHandler({
   email: "email",
 });
 
+// sign-in
+const links = new Map<string, string>();
+const store = {
+  linkedPerson: async (identity: string) => links.get(identity),
+  personWithVerifiedEmail: async () => undefined,
+  addPerson: async () => undefined,
+  link: async (identity: string, personId: string) => {
+    links.set(identity, links.get(identity) ?? personId);
+    return links.get(identity) ?? personId;
+  },
+};
+export const preToken = createPreTokenHandler({ store, newId: () => "01CONSUMER" });
 // site-tools
-export { canonicalNext, createStaticServer, pagesFromSitemap, serve };
+export { canonicalNext, createStaticServer, pagesFromSitemap, resolvePerson, serve };
 
 // site
 const site = createSite({

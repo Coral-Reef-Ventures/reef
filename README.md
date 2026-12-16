@@ -10,8 +10,8 @@ wordmarks, colors) are each product's own and are not here. Product code is not 
 
 ## Status
 
-Released, at `0.8.0`, and used by both product sites. Four packages are published under the `@coralreefventures`
-scope: `site`, `site-tools`, `theme` and `contact`. Every one is public and MIT, released together at one version.
+Released, at `0.8.0`, and used by both product sites. Five packages are published under the `@coralreefventures`
+scope: `site`, `site-tools`, `theme`, `contact` and `sign-in`. Every one is public and MIT, released together at one version.
 
 ## Develop
 
@@ -48,6 +48,7 @@ Every dependency is pinned exactly and is MIT, Apache-2.0, BSD or ISC.
 | [`@coralreefventures/site-tools`](packages/site-tools) | `reef-serve`, which serves a static export the way Amplify Hosting does; `reef-lighthouse`, the Lighthouse 90+ gate; and `reef-door-bundle`, which locks an export behind the door with a gate that serves every byte |
 | [`@coralreefventures/theme`](packages/theme) | The Mantine theme builder and the CSS-variables generator, taking a product's brand tokens |
 | [`@coralreefventures/contact`](packages/contact) | The contact-form Lambda handler, parametrized by the form's fields and what to do with a message |
+| [`@coralreefventures/sign-in`](packages/sign-in) | The family's sign-in: a person id of its own, each way a person signs in linked to it, and the token trigger that carries it |
 
 [`tools/sites/`](tools/sites) is family tooling rather than a package: `sites` (or `pnpm sites` here) starts every
 site on the family's port map, 3000 to 3006, under one [dekit](https://github.com/pvolok/dekit) runner, and opens one

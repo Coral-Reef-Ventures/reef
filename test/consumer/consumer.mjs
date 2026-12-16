@@ -18,6 +18,7 @@ import {
   html,
   knowsMantine,
   pagesFromSitemap,
+  preToken,
   serve,
   title,
 } from "./consumer-bundle.mjs";
@@ -33,6 +34,20 @@ const event = (body) => ({ requestContext: { http: { method: "POST" } }, body: J
 assert.equal((await contact(event({ name: "A", email: "x" }))).statusCode, 400);
 assert.equal((await contact(event({ name: "A", email: "a@b.co", website: "spam" }))).statusCode, 200);
 console.log("contact: ok");
+
+// sign-in
+const tokenEvent = {
+  region: "us-east-2",
+  userPoolId: "us-east-2_X",
+  request: { userAttributes: { sub: "s1" }, groupConfiguration: {} },
+  response: { claimsAndScopeOverrideDetails: {} },
+};
+const issued = await preToken(tokenEvent);
+assert.equal(
+  issued.response.claimsAndScopeOverrideDetails.accessTokenGeneration.claimsToAddOrOverride.person_id,
+  "01CONSUMER",
+);
+console.log("sign-in: ok");
 
 // site-tools: the library, and the two bins
 mkdirSync("out", { recursive: true });

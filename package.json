@@ -3,14 +3,14 @@
   "private": true,
   "version": "0.8.0",
   "type": "module",
-  "description": "Shared packages for the Coral Reef family: the public-site shell, its tools, the Mantine theme builder, and the contact-form handler.",
+  "description": "Shared packages for the Coral Reef family: the public-site shell, its tools, the Mantine theme builder, the contact-form handler, and the family's sign-in.",
   "packageManager": "pnpm@11.24.0",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "build": "pnpm --filter @coralreefventures/site-tools run build",
-    "release": "pnpm --filter @coralreefventures/theme --filter @coralreefventures/contact --filter @coralreefventures/site-tools --filter @coralreefventures/site publish",
+    "release": "pnpm --filter @coralreefventures/theme --filter @coralreefventures/contact --filter @coralreefventures/sign-in --filter @coralreefventures/site-tools --filter @coralreefventures/site publish",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "biome check .",
