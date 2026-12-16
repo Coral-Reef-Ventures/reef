@@ -41,6 +41,11 @@ describe("SignInStack", () => {
           KeySchema: [{ AttributeName: "verifiedEmail", KeyType: "HASH" }],
           Projection: { ProjectionType: "INCLUDE", NonKeyAttributes: ["personId"] },
         }),
+        Match.objectLike({
+          IndexName: "byPerson",
+          KeySchema: [{ AttributeName: "personId", KeyType: "HASH" }],
+          Projection: { ProjectionType: "INCLUDE", NonKeyAttributes: ["issuer", "subject"] },
+        }),
       ],
     });
   });

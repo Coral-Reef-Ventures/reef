@@ -4,6 +4,7 @@ import {
   GetItemCommand,
   PutItemCommand,
   QueryCommand,
+  type QueryCommandOutput,
 } from "@aws-sdk/client-dynamodb";
 
 import { normalizedEmail, type PersonStore } from "./person";
@@ -14,6 +15,7 @@ export const tableKeys = {
   identity: "identity",
   verifiedEmailIndex: "byVerifiedEmail",
   verifiedEmail: "verifiedEmail",
+  personIndex: "byPerson",
 } as const;
 
 export type DynamoStoreConfig = {
@@ -106,3 +108,42 @@ export const createDynamoStore = ({ client, peopleTable, identitiesTable }: Dyna
     },
   };
 };
+
+/** A way a person signs in: the service that vouches for them, and who they are to it. */
+export type PersonSignIn = { issuer: string; subject: string };
+
+/**
+ * Every way a person signs in, through the sign-ins table's `byPerson` index, so a product can find a person in a
+ * sign-in service (a name or a picture) by the person's id alone. The index is eventually consistent: a sign-in linked
+ * a moment ago may not be listed yet.
+ */
+export const createSignInReader = ({
+  client,
+  identitiesTable,
+}: Pick<DynamoStoreConfig, "client" | "identitiesTable">) => ({
+  signInsOf: async (personId: string): Promise<PersonSignIn[]> => {
+    const found: PersonSignIn[] = [];
+    let start: QueryCommandOutput["LastEvaluatedKey"];
+    do {
+      const page: QueryCommandOutput = await client.send(
+        new QueryCommand({
+          TableName: identitiesTable,
+          IndexName: tableKeys.personIndex,
+          KeyConditionExpression: "#p = :p",
+          ExpressionAttributeNames: { "#p": tableKeys.person },
+          ExpressionAttributeValues: { ":p": { S: personId } },
+          ...(start && { ExclusiveStartKey: start }),
+        }),
+      );
+      for (const item of page.Items ?? []) {
+        const issuer = item.issuer?.S;
+        const subject = item.subject?.S;
+        if (issuer && subject) {
+          found.push({ issuer, subject });
+        }
+      }
+      start = page.LastEvaluatedKey;
+    } while (start);
+    return found;
+  },
+});

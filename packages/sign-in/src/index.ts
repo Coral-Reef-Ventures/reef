@@ -1,5 +1,11 @@
 export { type ClientRules, clientRulesParameter, emailAllowed, parseClientRules } from "./client-rules";
-export { createDynamoStore, type DynamoStoreConfig, tableKeys } from "./dynamo-store";
+export {
+  createDynamoStore,
+  createSignInReader,
+  type DynamoStoreConfig,
+  type PersonSignIn,
+  tableKeys,
+} from "./dynamo-store";
 export {
   identityKey,
   newPersonId,

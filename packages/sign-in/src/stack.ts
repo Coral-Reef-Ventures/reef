@@ -120,6 +120,12 @@ export class SignInStack extends Stack {
           projectionType: ProjectionType.INCLUDE,
           nonKeyAttributes: [tableKeys.person],
         },
+        {
+          indexName: tableKeys.personIndex,
+          partitionKey: { name: tableKeys.person, type: AttributeType.STRING },
+          projectionType: ProjectionType.INCLUDE,
+          nonKeyAttributes: ["issuer", "subject"],
+        },
       ],
     });
 

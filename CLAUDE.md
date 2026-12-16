@@ -347,7 +347,8 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
       a client whose product published its rules (`clientRulesParameter`, `ClientRules`) and only with an email they
       allow, and post-authentication, which tells a product of each sign-in through its client, naming the person.
       Each product makes its own app clients against the published pool id, so neither product's deploy changes the
-      other's (Streamlane ADR 0147, amended; SL-1361). Additive; lockstep: 0.9.0.
+      other's (Streamlane ADR 0147, amended; SL-1361). The sign-ins table gains the index `byPerson`, which
+      `createSignInReader` reads, so a product finds a person's sign-ins by their id. Additive; lockstep: 0.9.0.
 - [x] `sites`, the launcher, 2026-10-05: one dekit TUI for the seven sites on Gary's port map of that
       day (3000 Atlas, 3001 Streamlane, 3002 the CRV app, 3003 markset.org, 3004 intentset.org, 3005
       streamlane.app, 3006 driftline.app), with a preflight, `status`, `restart <name>` and `stop`. Family tooling in

@@ -7,7 +7,7 @@ import {
 } from "@aws-sdk/client-dynamodb";
 import { describe, expect, it } from "vitest";
 
-import { createDynamoStore } from "../src/dynamo-store";
+import { createDynamoStore, createSignInReader } from "../src/dynamo-store";
 
 type Sent = { name: string; input: Record<string, unknown> };
 
@@ -84,5 +84,26 @@ describe("createDynamoStore", () => {
       throw new Error("throttled");
     });
     await expect(createDynamoStore({ client, ...tables }).addPerson("p1", "t")).rejects.toThrow("throttled");
+  });
+});
+
+describe("createSignInReader", () => {
+  it("lists every way a person signs in, through the by-person index, page by page", async () => {
+    let pages = 0;
+    const { client, sent } = fakeClient(() => {
+      pages += 1;
+      return pages === 1
+        ? { Items: [{ issuer: { S: "old" }, subject: { S: "p1" } }], LastEvaluatedKey: { identity: { S: "old#p1" } } }
+        : { Items: [{ issuer: { S: "family" }, subject: { S: "s2" } }, { issuer: { S: "broken" } }] };
+    });
+    expect(await createSignInReader({ client, identitiesTable: "SignIns" }).signInsOf("p1")).toEqual([
+      { issuer: "old", subject: "p1" },
+      { issuer: "family", subject: "s2" },
+    ]);
+    expect(sent[0]).toMatchObject({
+      name: QueryCommand.name,
+      input: { IndexName: "byPerson", ExpressionAttributeValues: { ":p": { S: "p1" } } },
+    });
+    expect(sent[1]?.input.ExclusiveStartKey).toEqual({ identity: { S: "old#p1" } });
   });
 });

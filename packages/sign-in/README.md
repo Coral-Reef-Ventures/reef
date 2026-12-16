@@ -51,7 +51,9 @@ new SignInStack(app, "FamilySignIn", {
   versions never take it backwards.
 
 `createDynamoStore({ client, peopleTable, identitiesTable })` is the store the trigger uses, exported for a product's
-backfill.
+backfill. `createSignInReader({ client, identitiesTable }).signInsOf(personId)` lists every way a person signs in
+(`{ issuer, subject }`), through the sign-ins table's `byPerson` index, so a product can find the person in a sign-in
+service by their id alone.
 
 ### The family pool
 
