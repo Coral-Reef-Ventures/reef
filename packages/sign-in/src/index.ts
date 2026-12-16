@@ -1,3 +1,4 @@
+export { type ClientRules, clientRulesParameter, emailAllowed, parseClientRules } from "./client-rules";
 export { createDynamoStore, type DynamoStoreConfig, tableKeys } from "./dynamo-store";
 export {
   identityKey,
@@ -9,4 +10,12 @@ export {
   type SignIn,
   userPoolIssuer,
 } from "./person";
+export {
+  createPostAuthHandler,
+  createPreSignUpHandler,
+  type PostAuthConfig,
+  providerOf,
+  type RulesReader,
+  type SignInNotice,
+} from "./pool-triggers";
 export { createPreTokenHandler, type PreTokenConfig, personClaim } from "./trigger";

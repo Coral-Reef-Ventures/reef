@@ -1,6 +1,6 @@
 {
   "name": "@coralreefventures/sign-in",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "One sign-in for a family of products: a person id of the family's own, each way a person signs in linked to it, and a token that carries it.",
   "license": "MIT",
   "type": "module",
@@ -32,6 +32,8 @@
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "3.1141.0",
+    "@aws-sdk/client-lambda": "3.1141.0",
+    "@aws-sdk/client-ssm": "3.1141.0",
     "@types/aws-lambda": "8.10.163"
   },
   "devDependencies": {

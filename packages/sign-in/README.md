@@ -52,3 +52,37 @@ new SignInStack(app, "FamilySignIn", {
 
 `createDynamoStore({ client, peopleTable, identitiesTable })` is the store the trigger uses, exported for a product's
 backfill.
+
+### The family pool
+
+Give the stack `pool` and it also holds the family's own user pool, which every product signs people in through. Its
+settings belong to the environment, not to a product, so both products read them from one published value and pass
+the same:
+
+```ts
+new SignInStack(app, "FamilySignIn", {
+  parameterPrefix,
+  userPoolArns,
+  pool: parsePoolSettings(settingsJson), // from `<prefix>/settings`
+});
+```
+
+- **Settings:**
+  - `domain` (`name`, `certificateArn` in us-east-1) is the pool's own address. Without it, the pool signs in at a
+    Cognito address (`domainPrefix`, by default `defaultDomainPrefix(account, prefix)`).
+  - `google.secretName` names a Secrets Manager secret holding `{ clientId, clientSecret }`. The Google client's
+    redirect URI is `https://<address>/oauth2/idpresponse`.
+- **The pool** is on Essentials, retained and deletion-protected. People sign in by email, and only an admin or an
+  identity provider makes a user.
+- **Its triggers:**
+  - It runs the person trigger.
+  - Sign-up lets a first sign-in in only through a client whose product published its rules, and only with an email
+    they allow.
+  - Post-authentication tells a product of each sign-in through its client: `{ signIn: { personId, at, provider? } }`,
+    as an Event invoke.
+- **Published names:** `<prefix>/user-pool-id`, `/user-pool-arn`, `/oauth-domain`, `/google` (`on` or `off`) and
+  `/post-authentication-role-arn`.
+- **A product's own app clients** are made in its own stack, against the published pool id, so one product's deploy
+  never changes another's. For each client, the product publishes `clientRulesParameter(prefix, clientId)`, a JSON
+  `ClientRules`: `{ allowedEmailDomains: [], onSignIn?: functionArn }`, where an empty list lets anyone in. A product
+  that wants the notice grants `/post-authentication-role-arn` the invoke of its function.

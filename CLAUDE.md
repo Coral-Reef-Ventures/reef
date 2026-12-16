@@ -243,6 +243,9 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
 - `aws-cdk-lib` 2.266.0 and `constructs` 10.8.1 (optional peer and dev, `sign-in`), 2026-12-16: the family sign-in's
   stack, from `@coralreefventures/sign-in/stack`; each product brings its own at these versions. Apache-2.0. Approved
   by Gary for Streamlane SL-1331.
+- `@aws-sdk/client-ssm` and `@aws-sdk/client-lambda` 3.1141.0 (dependency, `sign-in`), 2026-12-16: the family pool's
+  triggers read each product's client rules from SSM and tell a product of a sign-in with an Event invoke. Apache-2.0.
+  Approved by Gary for Streamlane SL-1361.
 
 ## Status
 
@@ -337,6 +340,14 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
       email, so two of that issuer's subjects that share a vouched email stay two people, each keeping the id their
       records name (Streamlane SL-1333, found writing its backfill). Before, the second was linked to the first.
       Lockstep: 0.8.1.
+- [x] 0.9.0, 2026-12-16: `sign-in`'s stack can hold the family's own user pool (`pool`, settings from one published
+      value, `parsePoolSettings`): on Essentials, retained and deletion-protected, signing in by email and signed up
+      only by admins or an identity provider, at a custom domain or a Cognito address, with Google from a Secrets
+      Manager secret. It runs the person trigger and two of its own: sign-up, which lets a first sign-in in only through
+      a client whose product published its rules (`clientRulesParameter`, `ClientRules`) and only with an email they
+      allow, and post-authentication, which tells a product of each sign-in through its client, naming the person.
+      Each product makes its own app clients against the published pool id, so neither product's deploy changes the
+      other's (Streamlane ADR 0147, amended; SL-1361). Additive; lockstep: 0.9.0.
 - [x] `sites`, the launcher, 2026-10-05: one dekit TUI for the seven sites on Gary's port map of that
       day (3000 Atlas, 3001 Streamlane, 3002 the CRV app, 3003 markset.org, 3004 intentset.org, 3005
       streamlane.app, 3006 driftline.app), with a preflight, `status`, `restart <name>` and `stop`. Family tooling in
