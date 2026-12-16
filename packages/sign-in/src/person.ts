@@ -33,8 +33,8 @@ export type PersonStore = {
 export type ResolveOptions = {
   /**
    * Issuers whose subjects are already people's ids: a sign-in from one with no link yet takes its subject as its
-   * person id rather than a new one, so a person who existed before the family sign-in keeps the id their records
-   * already name.
+   * person id, before any email is compared, so a person who existed before the family sign-in keeps the id their
+   * records already name, even where another of that issuer's subjects has the same email.
    */
   adoptSubjectFrom?: readonly string[];
   /** Issues a new person id; a ULID unless a test gives another. */
@@ -65,6 +65,12 @@ export const resolvePerson = async (signIn: SignIn, store: PersonStore, options:
     return linked;
   }
   const at = (options.now ?? (() => new Date().toISOString()))();
+  // An adopted issuer's subject is already a person, whose records name it: it is never folded into another person
+  // that shares its email, which would leave those records behind.
+  if (options.adoptSubjectFrom?.includes(signIn.issuer)) {
+    await store.addPerson(signIn.subject, at);
+    return store.link(key, signIn.subject, signIn, at);
+  }
   const email = signIn.email ? normalizedEmail(signIn.email) : "";
   if (signIn.emailVerified && email) {
     const owner = await store.personWithVerifiedEmail(email);
@@ -72,8 +78,7 @@ export const resolvePerson = async (signIn: SignIn, store: PersonStore, options:
       return store.link(key, owner, signIn, at);
     }
   }
-  const adopt = options.adoptSubjectFrom?.includes(signIn.issuer) ?? false;
-  const personId = adopt ? signIn.subject : (options.newId ?? newPersonId)();
+  const personId = (options.newId ?? newPersonId)();
   await store.addPerson(personId, at);
   return store.link(key, personId, signIn, at);
 };

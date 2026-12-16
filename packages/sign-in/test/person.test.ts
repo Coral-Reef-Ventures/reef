@@ -66,6 +66,13 @@ describe("resolvePerson", () => {
     expect(people.has("sub-1")).toBe(true);
   });
 
+  it("keeps two of an adopted issuer's subjects apart even when they share a vouched email", async () => {
+    const { store } = memoryStore();
+    const adopted = { ...fixed, adoptSubjectFrom: [oldPool] };
+    expect(await resolvePerson(signIn(oldPool, "sub-1", "ada@example.com"), store, adopted)).toBe("sub-1");
+    expect(await resolvePerson(signIn(oldPool, "sub-2", "ada@example.com"), store, adopted)).toBe("sub-2");
+  });
+
   it("gives a first sign-in from any other issuer a new person", async () => {
     const { store } = memoryStore();
     expect(await resolvePerson(signIn(familyPool, "sub-9"), store, { ...fixed, adoptSubjectFrom: [oldPool] })).toBe(
