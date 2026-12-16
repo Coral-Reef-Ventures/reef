@@ -333,6 +333,10 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
       product listed the package in `optimizePackageImports` (streamlane #346, SL-262). A product's `generate-css.ts`
       calls Node's `writeFile` itself, and a test holds that nothing in the theme's `src/` imports from Node.
       **Breaking** for the two generate scripts that called it, so a minor bump in 0.x; lockstep: 0.8.0.
+- [x] 0.8.1, 2026-12-16: `sign-in`'s `resolvePerson` adopts an adopted issuer's subject before it compares any
+      email, so two of that issuer's subjects that share a vouched email stay two people, each keeping the id their
+      records name (Streamlane SL-1333, found writing its backfill). Before, the second was linked to the first.
+      Lockstep: 0.8.1.
 - [x] `sites`, the launcher, 2026-10-05: one dekit TUI for the seven sites on Gary's port map of that
       day (3000 Atlas, 3001 Streamlane, 3002 the CRV app, 3003 markset.org, 3004 intentset.org, 3005
       streamlane.app, 3006 driftline.app), with a preflight, `status`, `restart <name>` and `stop`. Family tooling in
