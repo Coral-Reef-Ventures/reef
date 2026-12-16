@@ -1,0 +1,53 @@
+{
+  "name": "@coralreefventures/sign-in",
+  "version": "0.8.0",
+  "description": "One sign-in for a family of products: a person id of the family's own, each way a person signs in linked to it, and a token that carries it.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Coral-Reef-Ventures/reef.git",
+    "directory": "packages/sign-in"
+  },
+  "homepage": "https://coralreefventures.com/",
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "cognito",
+    "sign-in",
+    "identity",
+    "coral-reef"
+  ],
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./stack": "./src/stack.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1141.0",
+    "@types/aws-lambda": "8.10.163"
+  },
+  "devDependencies": {
+    "aws-cdk-lib": "2.266.0",
+    "constructs": "10.8.1"
+  },
+  "peerDependencies": {
+    "aws-cdk-lib": "2.266.0",
+    "constructs": "10.8.1"
+  },
+  "peerDependenciesMeta": {
+    "aws-cdk-lib": {
+      "optional": true
+    },
+    "constructs": {
+      "optional": true
+    }
+  }
+}
