@@ -160,3 +160,80 @@ describe("parsePageConfig", () => {
     expect(() => parsePageConfig(value, "alpha")).toThrow();
   });
 });
+
+describe("the page's video", () => {
+  const withVideo = (extra: Record<string, unknown> = {}) =>
+    comingSoon(
+      parsePageConfig({ name: "Driftline", video: "media/demo.mp4", ...extra }, "driftline"),
+      door,
+      "driftline",
+    );
+
+  it("sits between the message and the sign-in button, plays nothing until asked, inline on a phone", () => {
+    const html = withVideo({ poster: "media/demo.webp", captions: "media/demo.vtt" }).html("/");
+    expect(html).toContain(
+      '<p class="lede">Open for now to invited guests.</p>' +
+        '<video class="video" controls preload="none" playsinline aria-label="Driftline, a short video" ' +
+        'poster="/_door/poster.webp"><source src="/_door/video.mp4" type="video/mp4">' +
+        '<track kind="captions" src="/_door/captions.vtt" srclang="en" label="English" default></video>' +
+        '<p class="actions">',
+    );
+    expect(html).not.toMatch(/autoplay|<script/);
+  });
+
+  it("names no poster or track it was not given", () => {
+    const html = withVideo().html("/");
+    expect(html).toContain('aria-label="Driftline, a short video"><source src="/_door/video.mp4"');
+    expect(html).not.toMatch(/poster=|<track/);
+  });
+
+  it("fills the column at any width and keeps the focus ring in the accent", () => {
+    const css = styleOf(withVideo().html("/"));
+    expect(css).toContain(".video{display:block;width:100%;height:auto;aspect-ratio:auto 16/9;");
+    expect(css).toContain(".video:focus-visible{outline:3px solid var(--accent)");
+  });
+
+  it("widens the policy only as far as the media need: media-src 'self', and img-src 'self' for a poster", () => {
+    const policy = (page: ReturnType<typeof comingSoon>) => page.csp.replace(/'sha256-[^']*'/, "'sha256-HASH'");
+    expect(policy(withVideo())).toBe(
+      "default-src 'none'; style-src 'sha256-HASH'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    );
+    expect(policy(withVideo({ poster: "p.png" }))).toContain("; img-src 'self'; media-src 'self'; ");
+    expect(policy(withVideo({ poster: "p.png", mark }))).toContain("; img-src 'self' data:; media-src 'self'; ");
+    expect(policy(withVideo({ mark }))).toContain("; img-src data:; media-src 'self'; ");
+    for (const [, src] of withVideo({ poster: "p.png", captions: "c.vtt" })
+      .html("/")
+      .matchAll(/\s(?:src|poster)="([^"]*)"/g)) {
+      expect(src).toMatch(/^\/_door\/(video\.mp4|poster\.png|captions\.vtt)$/);
+    }
+  });
+
+  it("changes nothing on a page without one: the same stylesheet and policy as before", () => {
+    const plain = comingSoon(parsePageConfig({ name: "Driftline", mark }, "driftline"), door, "driftline");
+    expect(plain.html("/")).not.toMatch(/<video|\.video/);
+    expect(plain.csp).not.toContain("media-src");
+  });
+
+  it.each([
+    ["a poster without a video", { poster: "p.png" }, /no video/],
+    ["captions without a video", { captions: "c.vtt" }, /no video/],
+    ["a video that is not .mp4", { video: "demo.webm" }, /\.mp4/],
+    ["a poster that is a GIF", { video: "v.mp4", poster: "p.gif" }, /\.png/],
+    ["captions that are .srt", { video: "v.mp4", captions: "c.srt" }, /\.vtt/],
+    ["a video path that climbs out", { video: "../v.mp4" }, /plain relative path/],
+    ["a video path from the root", { video: "/v.mp4" }, /plain relative path/],
+    ["a video path with a backslash", { video: "a\\v.mp4" }, /plain relative path/],
+    ["a video path with a dot segment", { video: "a/./v.mp4" }, /plain relative path/],
+    ["a video that is not a string", { video: 1 }, /not a path/],
+  ])("refuses %s", (_name, page, message) => {
+    expect(() => parsePageConfig(page, "alpha")).toThrow(message);
+  });
+
+  it("keeps the media paths it accepts", () => {
+    expect(parsePageConfig({ video: "a/v.MP4", poster: "a/p.JPG", captions: "c.vtt" }, "alpha")).toMatchObject({
+      video: "a/v.MP4",
+      poster: "a/p.JPG",
+      captions: "c.vtt",
+    });
+  });
+});

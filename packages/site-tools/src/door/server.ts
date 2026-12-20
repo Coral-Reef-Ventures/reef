@@ -1,11 +1,21 @@
 import { randomBytes } from "node:crypto";
-import { createServer, type IncomingMessage, type RequestListener, type Server, type ServerResponse } from "node:http";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import {
+  createServer,
+  type IncomingMessage,
+  type OutgoingHttpHeaders,
+  type RequestListener,
+  type Server,
+  type ServerResponse,
+} from "node:http";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { sendFile, staticTarget } from "../serve.ts";
 import { type GateConfig, readGateConfig } from "./config.ts";
 import { canonicalNext, unsafe } from "./next.ts";
-import { comingSoon } from "./page.ts";
+import { comingSoon, extensionOf, type MediaKind, mediaPath, type PageConfig } from "./page.ts";
 import { verifyTicket } from "./verify.ts";
 
 // The gate is the one thing in a locked site's compute bundle, and the bundle carries no node_modules, so this file
@@ -89,6 +99,62 @@ export const normalizePath = (rawPath: string): string | null => {
 export const splitTarget = (target: string): { rawPath: string; rawQuery: string } => {
   const at = target.indexOf("?");
   return at === -1 ? { rawPath: target, rawQuery: "" } : { rawPath: target.slice(0, at), rawQuery: target.slice(at) };
+};
+
+/** One byte range of a file, inclusive at both ends. */
+export type ByteRange = { start: number; end: number };
+
+/**
+ * A Range header against a file of `size` bytes, as RFC 9110 reads one: `undefined` when there is none to honour (no
+ * header, a unit other than bytes, a syntax error, or more than one range, which the gate answers whole rather than
+ * as multipart), `"unsatisfiable"` when the one range asked for starts past the end, and the range otherwise, its end
+ * clamped to the last byte. `bytes=-n` is the last n bytes.
+ */
+export const parseRange = (header: string | undefined, size: number): ByteRange | "unsatisfiable" | undefined => {
+  if (header === undefined) return undefined;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!match) return undefined;
+  const [, first = "", last = ""] = match;
+  if (first === "" && last === "") return undefined;
+  if (first === "") {
+    const suffix = Number(last);
+    if (suffix === 0 || size === 0) return "unsatisfiable";
+    return { start: Math.max(0, size - suffix), end: size - 1 };
+  }
+  const start = Number(first);
+  if (last !== "" && Number(last) < start) return undefined;
+  if (start >= size) return "unsatisfiable";
+  return { start, end: last === "" ? size - 1 : Math.min(Number(last), size - 1) };
+};
+
+/** The request's range, but none when an `If-Range` names a version other than `current` (its ETag or date). */
+const rangeOf = (request: IncomingMessage, size: number, current: string[]) => {
+  const ifRange = request.headers["if-range"];
+  if (ifRange !== undefined && !current.includes(String(ifRange))) return undefined;
+  return parseRange(request.headers.range, size);
+};
+
+const mediaTypes: Record<string, string> = {
+  ".mp4": "video/mp4",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".vtt": "text/vtt; charset=utf-8",
+};
+
+/** The page's media by the public address each is served at: its file in the export and its type. */
+export const mediaRoutes = (page: PageConfig, site: string): Map<string, { file: string; type: string }> => {
+  const routes = new Map<string, { file: string; type: string }>();
+  for (const kind of ["video", "poster", "captions"] as MediaKind[]) {
+    const file = page[kind];
+    if (file === undefined) continue;
+    routes.set(mediaPath(kind, file), {
+      file: path.join(site, ...file.split("/")),
+      type: mediaTypes[extensionOf(file)] ?? "application/octet-stream",
+    });
+  }
+  return routes;
 };
 
 /** GET, HEAD and POST; the gate answers anything else with 405. */
@@ -315,8 +381,56 @@ export const createGate = ({
     return sendFile(request, response, found.file, 200, { ...securityHeaders, "Cache-Control": cacheControl });
   };
 
+  const media = mediaRoutes(config.page, site);
+
+  /**
+   * Step 3's media: the coming-soon page's video, poster and captions, the only bytes of the export the gate gives a
+   * visitor without a session, and only the files the bundle named. Public for an hour, never compressed, and served
+   * by range, which Safari needs to play a video at all: one range is a 206, a range past the end a 416, anything else
+   * the whole file. An `If-Range` that names another version gets the whole file.
+   */
+  const serveMedia = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+    found: { file: string; type: string },
+  ) => {
+    const info = await stat(found.file).catch(() => null);
+    if (!info?.isFile()) return empty(response, 404);
+    const size = info.size;
+    const etag = `"${size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
+    const lastModified = info.mtime.toUTCString();
+    const headers: OutgoingHttpHeaders = {
+      ...securityHeaders,
+      "Cache-Control": "public, max-age=3600",
+      "Content-Type": found.type,
+      "Accept-Ranges": "bytes",
+      ETag: etag,
+      "Last-Modified": lastModified,
+    };
+    const range = rangeOf(request, size, [etag, lastModified]);
+    if (range === "unsatisfiable") {
+      response.writeHead(416, { ...headers, "Content-Range": `bytes */${size}`, "Content-Length": "0" });
+      response.end();
+      return;
+    }
+    const { start, end } = range ?? { start: 0, end: size - 1 };
+    const length = size === 0 ? 0 : end - start + 1;
+    response.writeHead(range ? 206 : 200, {
+      ...headers,
+      "Content-Length": String(length),
+      ...(range && { "Content-Range": `bytes ${start}-${end}/${size}` }),
+    });
+    if (request.method === "HEAD" || length === 0) {
+      response.end();
+      return;
+    }
+    const body = createReadStream(found.file, { start, end });
+    body.on("error", () => response.destroy());
+    body.pipe(response);
+  };
+
   /** Steps 3, 4's sign-in start and 5: what the gate answers itself, which holds nothing of the site. */
-  const answerOwn = (
+  const answerOwn = async (
     request: IncomingMessage,
     response: ServerResponse,
     path: string,
@@ -325,6 +439,8 @@ export const createGate = ({
   ) => {
     if (path === "/robots.txt") return text(response, request, "User-agent: *\nDisallow: /\n");
     if (path === "/_door/health") return text(response, request, "ok");
+    const found = media.get(path);
+    if (found) return serveMedia(request, response, found);
     if (path === "/_door/signin") return startSignin(request, response, rawQuery, host);
     if (path === "/_door/signout") {
       const then = new URLSearchParams(rawQuery).get("then");

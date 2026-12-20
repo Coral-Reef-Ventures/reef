@@ -21,10 +21,42 @@ export type PageConfigFile = {
   accent?: string;
   /** The button's color in the dark scheme, `#rrggbb`. */
   accentDark?: string;
+  /**
+   * A video the page shows (0.10.0): an `.mp4`'s path inside the static export, relative to its root. The gate serves
+   * it, and only it, at `/_door/video.mp4` to any visitor on an allowed host.
+   */
+  video?: string;
+  /** The video's poster, a `.png`, `.jpg` or `.webp` in the export, served at `/_door/poster.<ext>`. Needs `video`. */
+  poster?: string;
+  /** The video's captions, a `.vtt` in the export, served at `/_door/captions.vtt`. Needs `video`. */
+  captions?: string;
 };
 
 export type PageConfig = Required<Pick<PageConfigFile, "name" | "accent" | "accentDark">> &
-  Pick<PageConfigFile, "mark" | "markDark">;
+  Pick<PageConfigFile, "mark" | "markDark" | "video" | "poster" | "captions">;
+
+/** The media the page may show, each by its flag: the extensions it accepts, and the most bytes it may have. */
+export const media = {
+  video: { extensions: [".mp4"], maxBytes: 20 * 1024 * 1024 },
+  poster: { extensions: [".png", ".jpg", ".jpeg", ".webp"], maxBytes: 1024 * 1024 },
+  captions: { extensions: [".vtt"], maxBytes: 256 * 1024 },
+} as const;
+export type MediaKind = keyof typeof media;
+
+/** A file's extension, lowercased, with its dot: `.mp4`. Empty when it has none. */
+export const extensionOf = (file: string): string => {
+  const name = file.slice(file.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot).toLowerCase() : "";
+};
+
+/** The public address the gate serves one of the page's media at; a `.jpeg` poster is served as `.jpg`. */
+export const mediaPath = (kind: MediaKind, file: string): string => {
+  if (kind === "video") return "/_door/video.mp4";
+  if (kind === "captions") return "/_door/captions.vtt";
+  const extension = extensionOf(file);
+  return `/_door/poster${extension === ".jpeg" ? ".jpg" : extension}`;
+};
 
 /** The page's own surfaces; a site's accent has to stand out from these. */
 export const surfaces = {
@@ -81,6 +113,38 @@ const checkImage = (value: unknown, label: string): PageImage | undefined => {
   return { type: image.type, data: image.data };
 };
 
+/**
+ * A media file's path as gate.config.json carries it: relative to the export's root, `/`-separated, with no empty,
+ * `.` or `..` segment, no backslash or control character, and one of the kind's extensions. The bundler checked the
+ * file itself (inside the export, not a link out of it, under the size limit); this holds the data to the same shape,
+ * so the gate never joins a path that could leave the export.
+ */
+const checkMedia = (value: unknown, kind: MediaKind): string | undefined => {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || value.length === 0 || value.length > 512) {
+    throw new Error(`the page's ${kind} is not a path in the static export`);
+  }
+  if (
+    [...value].some((c) => c <= "\u001f" || c === "\u007f" || c === "\\") ||
+    value.split("/").some((segment) => segment === "" || segment === "." || segment === "..")
+  ) {
+    throw new Error(`the page's ${kind} must be a plain relative path in the static export: ${JSON.stringify(value)}`);
+  }
+  if (!(media[kind].extensions as readonly string[]).includes(extensionOf(value))) {
+    throw new Error(`the page's ${kind} must be ${media[kind].extensions.join(", ")}: ${value}`);
+  }
+  return value;
+};
+
+/** The video, its poster and its captions, each checked, and the poster and captions only beside a video. */
+const checkMediaSet = (file: PageConfigFile) => {
+  const video = checkMedia(file.video, "video");
+  const poster = checkMedia(file.poster, "poster");
+  const captions = checkMedia(file.captions, "captions");
+  if ((poster || captions) && !video) throw new Error("the page has a poster or captions but no video");
+  return { video, poster, captions };
+};
+
 const checkColor = (value: unknown, fallback: string, label: string, surface: string): string => {
   if (value === undefined) return fallback;
   if (typeof value !== "string" || !hexColor.test(value))
@@ -111,12 +175,16 @@ export const parsePageConfig = (value: unknown, site: string): PageConfig => {
   const mark = checkImage(file.mark, "mark");
   const markDark = checkImage(file.markDark, "dark mark");
   if (markDark && !mark) throw new Error("the page has a dark mark but no mark");
+  const { video, poster, captions } = checkMediaSet(file);
   return {
     name,
     accent: checkColor(file.accent, defaultAccent, "accent", surfaces.light.background),
     accentDark: checkColor(file.accentDark, defaultAccentDark, "dark accent", surfaces.dark.background),
     ...(mark && { mark }),
     ...(markDark && { markDark }),
+    ...(video && { video }),
+    ...(poster && { poster }),
+    ...(captions && { captions }),
   };
 };
 
@@ -168,6 +236,14 @@ const stylesheet = (page: PageConfig): string => {
     ".link:hover{text-decoration-thickness:3px}",
     "a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}",
     "@media (max-width:480px){body{padding:32px 16px;align-items:flex-start}.lockup{margin-bottom:32px}}",
+    // Only with a video, so a page without one keeps its stylesheet, its hash and its bytes.
+    ...(page.video
+      ? [
+          ".video{display:block;width:100%;height:auto;aspect-ratio:auto 16/9;margin:0 0 32px;border-radius:8px;",
+          "background:#000;object-fit:contain}",
+          ".video:focus-visible{outline:3px solid var(--accent);outline-offset:3px}",
+        ]
+      : []),
   ].join("");
 };
 
@@ -191,10 +267,22 @@ export const comingSoon = (page: PageConfig, door: string, site: string): Coming
     ? `<img class="mark-light" src="${dataUri(page.mark)}" alt="">` +
       (page.markDark ? `<img class="mark-dark" src="${dataUri(page.markDark)}" alt="">` : "")
     : "";
+  // The video and its poster are the page's only requests, to its own origin. A track is fetched under media-src.
+  const imgSources = [...(page.poster ? ["'self'"] : []), ...(page.mark ? ["data:"] : [])];
+  const video = page.video
+    ? `<video class="video" controls preload="none" playsinline aria-label="${name}, a short video"` +
+      (page.poster ? ` poster="${mediaPath("poster", page.poster)}"` : "") +
+      `><source src="${mediaPath("video", page.video)}" type="video/mp4">` +
+      (page.captions
+        ? `<track kind="captions" src="${mediaPath("captions", page.captions)}" srclang="en" label="English" default>`
+        : "") +
+      "</video>"
+    : "";
   const csp = [
     "default-src 'none'",
     `style-src 'sha256-${styleHash}'`,
-    ...(page.mark ? ["img-src data:"] : []),
+    ...(imgSources.length > 0 ? [`img-src ${imgSources.join(" ")}`] : []),
+    ...(page.video ? ["media-src 'self'"] : []),
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
@@ -208,7 +296,7 @@ export const comingSoon = (page: PageConfig, door: string, site: string): Coming
     `<title>${name} is coming soon</title><style>${css}</style></head>`;
   const before =
     `<body><main><p class="lockup">${marks}<span>${name}</span></p>` +
-    `<h1>${name} is coming soon.</h1><p class="lede">Open for now to invited guests.</p>` +
+    `<h1>${name} is coming soon.</h1><p class="lede">Open for now to invited guests.</p>${video}` +
     '<p class="actions"><a class="button" href="';
   const after = `">Have an invitation? Sign in</a><a class="link" href="${getInvolved}">Get involved</a></p></main></body></html>`;
   return {

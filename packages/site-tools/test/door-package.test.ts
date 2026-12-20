@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { parseGateConfig, parseSignoutChain } from "../src/door/config.ts";
-import { bundleDoor, checkDeployment, fetchJwks, gateFiles, readMark } from "../src/door/package.ts";
+import { bundleDoor, checkDeployment, fetchJwks, gateFiles, readMark, readMedia } from "../src/door/package.ts";
 import { jwksOf, makeKey } from "./door-fixtures.ts";
 
 /**
@@ -23,6 +23,7 @@ const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
 );
+const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypisom"), Buffer.alloc(16)]);
 
 beforeEach(async () => {
   work = await mkdtemp(path.join(tmpdir(), "reef-door-bundle-"));
@@ -160,6 +161,29 @@ describe("bundleDoor", () => {
     await expect(readdir(dest)).rejects.toThrow();
   });
 
+  it("writes the video, poster and captions as paths in the export, which the bundle carries", async () => {
+    await mkdir(path.join(out, "media"));
+    await writeFile(path.join(out, "media", "demo.mp4"), mp4);
+    await writeFile(path.join(out, "media", "demo.png"), png);
+    await writeFile(path.join(out, "media", "demo.vtt"), "WEBVTT\n");
+    await bundle({ page: { video: "/media/demo.mp4", poster: "media/demo.png", captions: "media/demo.vtt" } });
+    const compute = path.join(dest, "compute", "default");
+    const written = JSON.parse(await readFile(path.join(compute, "gate.config.json"), "utf8"));
+    expect(written.page).toEqual({ video: "media/demo.mp4", poster: "media/demo.png", captions: "media/demo.vtt" });
+    expect(parseGateConfig(written).page.video).toBe("media/demo.mp4");
+    expect((await readFile(path.join(compute, "site", "media", "demo.mp4"))).equals(mp4)).toBe(true);
+  });
+
+  it.each([
+    ["a poster without a video", { poster: "index.html" }],
+    ["captions without a video", { captions: "index.html" }],
+    ["a video that is not there", { video: "none.mp4" }],
+    ["a video outside the export", { video: "../jwks.json" }],
+  ])("refuses the page with %s, writing nothing", async (_name, page) => {
+    await expect(bundle({ page })).rejects.toThrow(/only with --video|not in the static export|outside/);
+    await expect(readdir(dest)).rejects.toThrow();
+  });
+
   it("replaces an earlier deployment rather than adding to it", async () => {
     await mkdir(path.join(dest, "static"), { recursive: true });
     await writeFile(path.join(dest, "static", "leak.html"), "old");
@@ -215,6 +239,40 @@ describe("readMark", () => {
     await expect(readMark(out, "big.svg")).rejects.toThrow(/over/);
     await writeFile(path.join(out, "ok.svg"), "<svg viewBox='0 0 1 1'></svg>");
     expect((await readMark(out, "/ok.svg")).type).toBe("image/svg+xml");
+  });
+});
+
+describe("readMedia", () => {
+  it("refuses a link out of the export, a file not of its extension, a wrong extension and a video over 20 MB", async () => {
+    await writeFile(path.join(work, "secret.mp4"), mp4);
+    await symlink(path.join(work, "secret.mp4"), path.join(out, "linked.mp4"));
+    await expect(readMedia(out, "linked.mp4", "video")).rejects.toThrow(/outside/);
+    await writeFile(path.join(out, "fake.mp4"), "<html>not a video</html>");
+    await expect(readMedia(out, "fake.mp4", "video")).rejects.toThrow(/not the \.mp4/);
+    await writeFile(path.join(out, "clip.webm"), mp4);
+    await expect(readMedia(out, "clip.webm", "video")).rejects.toThrow(/must be \.mp4/);
+    await writeFile(path.join(out, "big.mp4"), Buffer.concat([mp4, Buffer.alloc(20 * 1024 * 1024)]));
+    await expect(readMedia(out, "big.mp4", "video")).rejects.toThrow(/over 20971520/);
+    await writeFile(path.join(out, "fake.webp"), png);
+    await expect(readMedia(out, "fake.webp", "poster")).rejects.toThrow(/not the \.webp/);
+    await writeFile(path.join(out, "fake.vtt"), "1\n00:00 --> 00:01\nHi\n");
+    await expect(readMedia(out, "fake.vtt", "captions")).rejects.toThrow(/not the \.vtt/);
+    await mkdir(path.join(out, "dir.mp4"));
+    await expect(readMedia(out, "dir.mp4", "video")).rejects.toThrow(/not a file/);
+  });
+
+  it("accepts each kind by its signature and returns its real path in the export", async () => {
+    await mkdir(path.join(out, "m"));
+    await writeFile(path.join(out, "m", "v.mp4"), mp4);
+    await symlink(path.join(out, "m", "v.mp4"), path.join(out, "alias.mp4"));
+    await writeFile(path.join(out, "m", "p.jpg"), Buffer.from([0xff, 0xd8, 0xff, 0xdb, 0]));
+    await writeFile(path.join(out, "m", "p.webp"), Buffer.concat([Buffer.from("RIFF\0\0\0\0WEBPVP8 ")]));
+    await writeFile(path.join(out, "m", "c.vtt"), "\uFEFFWEBVTT - captions\n");
+    expect(await readMedia(out, "/m/v.mp4", "video")).toBe("m/v.mp4");
+    expect(await readMedia(out, "alias.mp4", "video")).toBe("m/v.mp4");
+    expect(await readMedia(out, "m/p.jpg", "poster")).toBe("m/p.jpg");
+    expect(await readMedia(out, "m/p.webp", "poster")).toBe("m/p.webp");
+    expect(await readMedia(out, "m/c.vtt", "captions")).toBe("m/c.vtt");
   });
 });
 

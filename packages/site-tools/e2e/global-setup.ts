@@ -50,6 +50,13 @@ export const markSvg =
 /** The coming-soon page's settings for alpha, through the bin's flags; beta takes the defaults. */
 export const alphaPage = { name: "Alpha Site", accent: "#2a5a8c", accentDark: "#a8c6e8" };
 
+/**
+ * Alpha's video, its poster and its captions, which the gate serves to anyone at /_door/: two seconds of H.264 at
+ * 160x90 (the codec a product ships, and one Playwright's Chromium, Firefox and WebKit all play), a PNG frame and a cue.
+ */
+const fixtures = path.join(import.meta.dirname, "fixtures");
+export const alphaVideo = { video: "media/demo.mp4", poster: "media/demo.png", captions: "media/demo.vtt" };
+
 /** A static export as Next writes one: pages, an RSC payload, a chunk the home page runs, an image, a 404 page. */
 const writeExport = async (out: string) => {
   const marker = "<!-- SITE-BYTES -->";
@@ -70,6 +77,10 @@ const writeExport = async (out: string) => {
     "manifest.webmanifest": `{"name":"SITE-BYTES"}`,
     // The product's mark, which alpha's coming-soon page carries inline (and is a file of the site like any other).
     "brand/mark.svg": markSvg,
+    // Alpha's video and what goes with it: files of the site like any other, but for the gate's public copy of them.
+    [alphaVideo.video]: await readFile(path.join(fixtures, "demo.mp4")),
+    [alphaVideo.poster]: await readFile(path.join(fixtures, "demo.png")),
+    [alphaVideo.captions]: await readFile(path.join(fixtures, "demo.vtt")),
   };
   for (const [file, body] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(out, file)), { recursive: true });
@@ -301,6 +312,12 @@ export default async function globalSetup() {
                 alphaPage.accent,
                 "--accent-dark",
                 alphaPage.accentDark,
+                "--video",
+                alphaVideo.video,
+                "--poster",
+                alphaVideo.poster,
+                "--captions",
+                alphaVideo.captions,
               ]
             : []),
         ],
