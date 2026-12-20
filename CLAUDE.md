@@ -49,7 +49,7 @@ packages/
                because Node refuses to strip types from a file under node_modules, and a bin is run by Node.
                src/door/ is the gate that locks a site behind coralreefventures.com's door (0.2.0): verify.ts (ES256
                JWS against a JWKS), next.ts (canonicalNext), config.ts (gate.config.json), server.ts (the gate's
-               request order), page.ts (the coming-soon page a page load without a session gets, 0.4.0) and
+               request order), page.ts (the coming-soon page a page load without a session gets, 0.4.0, and its video, 0.10.0) and
                package.ts (bundleDoor, which writes .amplify-hosting with one route, /* to Compute). The gate imports Node's modules and its own files only, because the compute bundle carries
                no node_modules: bundleDoor copies those compiled files (gateFiles, held against the imports by a
                test) beside a server.mjs entry. e2e/ runs it in three browsers (below).
@@ -349,6 +349,19 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
       Each product makes its own app clients against the published pool id, so neither product's deploy changes the
       other's (Streamlane ADR 0147, amended; SL-1361). The sign-ins table gains the index `byPerson`, which
       `createSignInReader` reads, so a product finds a person's sign-ins by their id. Additive; lockstep: 0.9.0.
+- [x] 0.10.0, 2026-12-20: the coming-soon page can show a video. `reef-door-bundle --video <.mp4> [--poster <.png|.jpg|
+      .webp>] [--captions <.vtt>]` checks each as `--mark` is checked (inside the export, a link out of it refused, by
+      its signature; the video at most 20 MB, the poster and captions only with a video) and stores its path in
+      `gate.config.json`'s `page`. The gate serves exactly those files to anyone on an allowed host at
+      `/_door/video.mp4`, `/_door/poster.<ext>` and `/_door/captions.vtt`, by range (206, 416 past the end), with its
+      security headers, noindex and `public, max-age=3600`: the only public bytes besides the page, because a visitor
+      without a session is who the page is for, and a YouTube or Vimeo embed would bring third-party script onto it.
+      The page gains `<video controls preload="none" playsinline>` between its message and its button, and its CSP
+      `media-src 'self'` and, for a poster, `img-src 'self'`; without `--video` the page and its headers are byte for
+      byte as before. The browser suite plays a two-second H.264 fixture with its poster and captions in Chromium,
+      Firefox and WebKit, on macOS and in Playwright's Linux image. Asked for by streamlane.app's coming-soon page
+      (streamlane #2038). Additive; lockstep: 0.10.0. Released from CI on the `v0.10.0` tag after merge: `site-tools`
+      already has its trusted publisher, so no hand publish.
 - [x] `sites`, the launcher, 2026-10-05: one dekit TUI for the seven sites on Gary's port map of that
       day (3000 Atlas, 3001 Streamlane, 3002 the CRV app, 3003 markset.org, 3004 intentset.org, 3005
       streamlane.app, 3006 driftline.app), with a preflight, `status`, `restart <name>` and `stop`. Family tooling in

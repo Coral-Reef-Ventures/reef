@@ -1,9 +1,9 @@
-import { cp, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, open, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { type GateConfigFile, parseGateConfig, type SignoutStop } from "./config.ts";
-import { maxMarkBytes, type PageConfigFile, type PageImage } from "./page.ts";
+import { extensionOf, type MediaKind, maxMarkBytes, media, type PageConfigFile, type PageImage } from "./page.ts";
 import { parseJwks } from "./verify.ts";
 
 /**
@@ -60,6 +60,12 @@ export type BundlePageOptions = {
   markDark?: string | undefined;
   accent?: string | undefined;
   accentDark?: string | undefined;
+  /** An .mp4 inside the export, up to 20 MB, which the page shows and the gate serves at /_door/video.mp4. */
+  video?: string | undefined;
+  /** The video's poster, a .png, .jpg or .webp inside the export. Only with `video`. */
+  poster?: string | undefined;
+  /** The video's captions, a .vtt inside the export. Only with `video`. */
+  captions?: string | undefined;
 };
 
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -88,14 +94,72 @@ export const readMark = async (out: string, file: string): Promise<PageImage> =>
   throw new Error(`the mark must be an .svg or a .png: ${file}`);
 };
 
+/** A file's own signature: what its first bytes must be for its extension. */
+const looksLike = (bytes: Buffer, extension: string): boolean => {
+  switch (extension) {
+    case ".mp4":
+      // An ISO base media file opens with a box whose type is ftyp.
+      return bytes.subarray(4, 8).toString("latin1") === "ftyp";
+    case ".png":
+      return bytes.subarray(0, 8).equals(pngSignature);
+    case ".jpg":
+    case ".jpeg":
+      return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    case ".webp":
+      return bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP";
+    case ".vtt":
+      return /^(\uFEFF)?WEBVTT([ \t\r\n]|$)/.test(bytes.subarray(0, 16).toString("utf8"));
+    default:
+      return false;
+  }
+};
+
+/**
+ * Checks one of the page's media in the site's own export, as a mark is checked: inside the export (a symbolic link
+ * out of it is refused), of an accepted extension and its signature, and under its size limit. Returns its real path
+ * relative to the export's root, `/`-separated, which gate.config.json stores and the gate serves the file from.
+ */
+export const readMedia = async (out: string, file: string, kind: MediaKind): Promise<string> => {
+  const root = await realpath(out);
+  const resolved = await realpath(path.resolve(root, file.replace(/^\/+/, ""))).catch(() => {
+    throw new Error(`the ${kind} is not in the static export: ${file}`);
+  });
+  if (!resolved.startsWith(`${root}${path.sep}`)) throw new Error(`the ${kind} is outside the static export: ${file}`);
+  const { extensions, maxBytes } = media[kind];
+  const extension = extensionOf(resolved);
+  if (!(extensions as readonly string[]).includes(extension)) {
+    throw new Error(`the ${kind} must be ${extensions.join(", ")}: ${file}`);
+  }
+  const info = await stat(resolved);
+  if (!info.isFile()) throw new Error(`the ${kind} is not a file: ${file}`);
+  if (info.size > maxBytes) throw new Error(`the ${kind} is ${info.size} bytes, over ${maxBytes}: ${file}`);
+  const handle = await open(resolved, "r");
+  const head = Buffer.alloc(16);
+  try {
+    await handle.read(head, 0, 16, 0);
+  } finally {
+    await handle.close();
+  }
+  if (!looksLike(head, extension)) throw new Error(`the ${kind} is not the ${extension} it is named: ${file}`);
+  return path.relative(root, resolved).split(path.sep).join("/");
+};
+
 /** The page's configuration from the bin's flags: the marks read from the export, everything else as given. */
-const pageFile = async (out: string, options: BundlePageOptions = {}): Promise<PageConfigFile> => ({
-  ...(options.name !== undefined && { name: options.name }),
-  ...(options.mark !== undefined && { mark: await readMark(out, options.mark) }),
-  ...(options.markDark !== undefined && { markDark: await readMark(out, options.markDark) }),
-  ...(options.accent !== undefined && { accent: options.accent }),
-  ...(options.accentDark !== undefined && { accentDark: options.accentDark }),
-});
+const pageFile = async (out: string, options: BundlePageOptions = {}): Promise<PageConfigFile> => {
+  if ((options.poster !== undefined || options.captions !== undefined) && options.video === undefined) {
+    throw new Error("--poster and --captions are accepted only with --video");
+  }
+  return {
+    ...(options.name !== undefined && { name: options.name }),
+    ...(options.mark !== undefined && { mark: await readMark(out, options.mark) }),
+    ...(options.markDark !== undefined && { markDark: await readMark(out, options.markDark) }),
+    ...(options.accent !== undefined && { accent: options.accent }),
+    ...(options.accentDark !== undefined && { accentDark: options.accentDark }),
+    ...(options.video !== undefined && { video: await readMedia(out, options.video, "video") }),
+    ...(options.poster !== undefined && { poster: await readMedia(out, options.poster, "poster") }),
+    ...(options.captions !== undefined && { captions: await readMedia(out, options.captions, "captions") }),
+  };
+};
 
 const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
 const compiledRoot = fileURLToPath(new URL("../", import.meta.url));

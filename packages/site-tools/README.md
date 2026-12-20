@@ -9,6 +9,7 @@ reef-serve [--root out] [--port 3140]
 reef-lighthouse [--root out] [--reports lighthouse] [--port 3160] [--threshold 90] [--retries 2] [--shard 1/3] [--chrome <path>] [path ...]
 reef-door-bundle --site <id> [--out out] --door-url <url> --hosts <h1,h2> --jwks-url <url> [--signout-chain id=host,...]
                  [--name <display name>] [--mark <file>] [--mark-dark <file>] [--accent #rrggbb] [--accent-dark #rrggbb]
+                 [--video <file.mp4> [--poster <file>] [--captions <file.vtt>]]
 ```
 
 `reef-serve` serves the export the way Amplify does, for Playwright and Lighthouse: a directory answers with its
@@ -59,7 +60,8 @@ listening on port 3000. For every request, in order:
 1. A path with `..`, a backslash or a control character, raw or percent-encoded, is a 400; a method other than GET,
    HEAD or POST is a 405.
 2. A Host not in `--hosts` is an empty 403.
-3. `/robots.txt` disallows everything; `/_door/health` answers `ok`.
+3. `/robots.txt` disallows everything; `/_door/health` answers `ok`. With `--video`, `/_door/video.mp4`,
+   `/_door/poster.<ext>` and `/_door/captions.vtt` answer the coming-soon page's media to anyone, below.
 4. `POST /_door` takes the door's ticket from a form body: an ES256 JWS whose `kid` is in the JWKS, issued by the door
    for this exact host, unexpired and living at most an hour, bound to the `__Host-crv_door_state` cookie, and naming
    the same canonical `next` as the form. It becomes the `__Host-crv_door` cookie (`HttpOnly; Secure; SameSite=Lax`,
@@ -86,7 +88,7 @@ listening on port 3000. For every request, in order:
 8. An exception is an empty 500. The gate fails closed.
 
 Every response carries `X-Robots-Tag: noindex, nofollow`, HSTS, `nosniff`, `X-Frame-Options: DENY` and a
-`Cache-Control` with `no-store` or `private`. `next` is canonicalised by parsing it against the host, re-serialising
+`Cache-Control` with `no-store` or `private`, but for the page's media, which are `public, max-age=3600`. `next` is canonicalised by parsing it against the host, re-serialising
 it as path and query, and refusing it if it leaves the origin or holds a backslash or control character
 (`canonicalNext`, exported, so the door's ticket issuer can run the same steps).
 
@@ -122,10 +124,50 @@ Its content comes from the bin's flags, stored in `gate.config.json` as `page` a
 | `--accent` | `#1f2933` | `#rrggbb`, at least 3:1 on the light page (`#ffffff`) |
 | `--accent-dark` | `#d5dbe1` | `#rrggbb`, at least 3:1 on the dark page (`#11161b`) |
 
+| `--video` | none: the page has no video | an `.mp4` path inside the export (a link out of it is refused), an ISO media file (`ftyp`), at most 20 MB |
+| `--poster` | none: the browser draws the first frame once played | a `.png`, `.jpg` (or `.jpeg`) or `.webp` inside the export, by its signature, at most 1 MB; only with `--video` |
+| `--captions` | none | a `.vtt` inside the export beginning `WEBVTT`, at most 256 KB; only with `--video` |
+
 The button's label is white or black, whichever reads better on the accent; one of the two always reaches 4.5:1. The
 mark is a file of the site that every visitor then sees, so name only a file meant to be public: the logo, never
 anything from behind the door. If the Amplify app's custom headers also set a Content-Security-Policy, Amplify's wins
 or both apply; the products' policy allows inline styles and `data:` images, so the page renders either way.
+
+### The video
+
+With `--video`, the page shows `<video controls preload="none" playsinline>` between "Open for now to invited
+guests." and the sign-in button, with `--poster` as its poster and `--captions` as a `<track kind="captions"
+default>`. It fills the page's column at any width (288 px across at 320, 16:9 until the video says otherwise) and
+plays nothing until asked, so a visitor who does not press play fetches the poster and nothing more.
+`gate.config.json`'s `page` stores each as its real path inside the export (`video`, `poster`, `captions`), and the
+gate serves exactly those three files, by GET or HEAD, at fixed addresses:
+
+| Route | File | Content-Type |
+|---|---|---|
+| `/_door/video.mp4` | `--video` | `video/mp4` |
+| `/_door/poster.png`, `.jpg` or `.webp` | `--poster` (a `.jpeg` is served as `.jpg`) | its image type |
+| `/_door/captions.vtt` | `--captions` | `text/vtt; charset=utf-8` |
+
+**Why these routes are public.** The page is for a visitor without a session, so whatever it shows has to reach one:
+the mark can ride inside the page as a `data:` URI, but a video cannot. A third-party host (YouTube, Vimeo) would
+bring its scripts and trackers onto a page that has none, so the gate serves the video itself, from the site's own
+origin. These are the only bytes of the export the gate gives without a session, alongside the page itself: the
+routes are fixed, they name the three files the bundle was given, and a request for the same file at its own path in
+the export still gets the 401. As with the mark, name only files meant to be public. A gate built without `--video`
+answers those addresses with the empty 404 it always has, and its page and headers are byte for byte what they were
+before 0.10.0.
+
+Each answers with `Accept-Ranges: bytes` and supports one range (`bytes=a-b`, `bytes=a-`, `bytes=-n`), as Safari
+needs to play a video at all: a 206 with `Content-Range`, or a 416 with `Content-Range: bytes */<size>` for a range
+that starts past the end. Several ranges, or an `If-Range` naming another version (an `ETag` and `Last-Modified` come
+with each answer), get the whole file. Nothing is compressed. The headers are the gate's security headers,
+`X-Robots-Tag: noindex, nofollow` and `Cache-Control: public, max-age=3600`: the same bytes for everyone, which the
+CDN and the browser may keep for an hour. HEAD gets the headers and no body.
+
+The page's Content-Security-Policy widens only as far as the media need: `media-src 'self'` (the video and the
+captions track), and `'self'` beside `data:` in `img-src` when there is a poster. The page still runs no script and
+makes no request off its own origin. The browser suite plays the video, loads its captions and poster, and sees the
+browser's own range requests answered 206 in Chromium, Firefox and WebKit.
 
 The gate holds only public keys, takes all of its configuration as data and names no product. The ticket issuer, the
 door and the site registry are the door's own.

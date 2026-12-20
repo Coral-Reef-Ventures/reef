@@ -7,7 +7,7 @@ import { type APIResponse, type BrowserContext, expect, type Page, test } from "
 
 import { signoutCookies } from "../src/door/server.ts";
 import { makeKey, signTicket, type TestKey, tamper, ticketClaims } from "../test/door-fixtures.ts";
-import { alphaPage } from "./global-setup.ts";
+import { alphaPage, alphaVideo } from "./global-setup.ts";
 
 type Setup = {
   door: string;
@@ -25,16 +25,29 @@ const session = "__Host-crv_door";
 const state = "__Host-crv_door_state";
 const seen = "__Host-crv_door_seen";
 
-/** Every request in these tests that reaches a gate, which must each say no-store or private. */
+/** The coming-soon page's media, the only responses a gate may let a cache keep for anyone (0.10.0). */
+const isPageMedia = (url: string) => /^\/_door\/(video\.mp4|poster\.png|captions\.vtt)$/.test(new URL(url).pathname);
+
+/** Every request in these tests that reaches a gate, which must each say no-store or private, but the page's media. */
 const watchCaching = (page: Page) => {
   const seen: { url: string; cacheControl: string | undefined }[] = [];
   page.on("response", (response) => {
     const url = new URL(response.url());
-    if (url.origin === setup.alpha || url.origin === setup.beta) {
+    // WebKit reports the blob: URLs a video makes in the page as responses on the page's origin, and on Linux the media
+    // GStreamer fetches as responses with status 0 and no headers: neither is a gate's answer, so neither is checked.
+    const answered = url.protocol === "https:" && response.status() !== 0;
+    if (answered && (url.origin === setup.alpha || url.origin === setup.beta)) {
       seen.push({ url: response.url(), cacheControl: response.headers()["cache-control"] });
     }
   });
   return seen;
+};
+
+/** No-store or private on every response watched, but the page's media, which are public for an hour. */
+const expectCaching = (caching: ReturnType<typeof watchCaching>) => {
+  for (const { url, cacheControl } of caching) {
+    expect(cacheControl, url).toMatch(isPageMedia(url) ? /^public, max-age=3600$/ : /no-store|private/);
+  }
 };
 
 const cookieNamed = async (context: BrowserContext, origin: string, name: string) =>
@@ -150,7 +163,7 @@ test.describe("the leak check", () => {
       await expect(page.locator("#door"), file).toHaveText("Door");
     }
     expect(caching.length).toBeGreaterThan(0);
-    for (const { url, cacheControl } of caching) expect(cacheControl, url).toMatch(/no-store|private/);
+    expectCaching(caching);
     await context.close();
   });
 
@@ -210,13 +223,131 @@ test.describe("the coming-soon page", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     const button = await signInButton(page).boundingBox();
     expect(button?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // The video fills the column and keeps its shape: 288 px wide between 16 px margins, 16:9 before it loads.
+    const video = await page.locator("video").boundingBox();
+    expect(video?.x).toBe(16);
+    expect(video?.width).toBe(288);
+    expect(Math.round(video?.height ?? 0)).toBe(162);
     await context.close();
+  });
+
+  test("plays its video from the gate's own origin, by range, with its poster and captions, and no session", async ({
+    page,
+    browserName,
+  }) => {
+    const violations: string[] = [];
+    page.on("console", (message) => {
+      if (/content.security.policy|refused to load/i.test(message.text())) violations.push(message.text());
+    });
+    const media: { path: string; status: number; range: string | undefined }[] = [];
+    page.on("response", (response) => {
+      if (isPageMedia(response.url())) {
+        media.push({
+          path: new URL(response.url()).pathname,
+          status: response.status(),
+          range: response.headers()["content-range"],
+        });
+      }
+    });
+    const answer = await page.goto(`${setup.alpha}/docs/`);
+    expect(answer?.headers()["content-security-policy"]).toContain("img-src 'self' data:; media-src 'self'");
+    const video = page.locator("video");
+    await expect(video).toBeVisible();
+    await expect(video).toHaveAttribute("preload", "none");
+    // The video sits between the message and the sign-in button.
+    const [lede, box, button] = await Promise.all([
+      page.getByText("Open for now to invited guests.").boundingBox(),
+      video.boundingBox(),
+      signInButton(page).boundingBox(),
+    ]);
+    expect(box?.y ?? 0).toBeGreaterThan((lede?.y ?? 0) + (lede?.height ?? 0));
+    expect(button?.y ?? 0).toBeGreaterThan((box?.y ?? 0) + (box?.height ?? 0));
+
+    const played = await video.evaluate(async (element: HTMLVideoElement) => {
+      element.muted = true;
+      await element.play();
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`stuck at ${element.currentTime}`)), 10_000);
+        const check = () => {
+          if (element.currentTime > 0.2) {
+            clearTimeout(timer);
+            resolve();
+          } else requestAnimationFrame(check);
+        };
+        check();
+      });
+      element.pause();
+      const track = element.textTracks[0];
+      return {
+        width: element.videoWidth,
+        duration: element.duration,
+        error: element.error?.code ?? null,
+        track: track ? { kind: track.kind, mode: track.mode } : null,
+      };
+    });
+    expect(played).toMatchObject({ width: 160, error: null, track: { kind: "captions" } });
+    expect(played.duration).toBeGreaterThan(1.5);
+    await expect(page.locator("track")).toHaveAttribute("default", "");
+    // The captions load under the page's policy: the track element reports LOADED, with its one cue. Whether a default
+    // track shows is the reader's caption setting (WebKit on Linux leaves it off), so the test asks for it hidden.
+    await page.locator("track").evaluate((track: HTMLTrackElement) => {
+      if (track.track.mode === "disabled") track.track.mode = "hidden";
+    });
+    await expect
+      .poll(() =>
+        page.locator("track").evaluate((track: HTMLTrackElement) => [track.readyState, track.track.cues?.length ?? 0]),
+      )
+      .toEqual([2, 1]);
+    // The poster came from the gate too, a real image under img-src 'self'.
+    expect(media.filter((entry) => entry.path === "/_door/poster.png").map((entry) => entry.status)).toContain(200);
+    // Every browser asks for a video by range, which is why the gate answers 206.
+    // Each answer is the whole file or one well-formed range. WebKit on Linux fetches media through GStreamer, which
+    // Playwright mostly reports as status 0, so there the 206 is pinned by the request-level test below; every other
+    // browser is seen asking by range and getting 206.
+    const videoAnswers = media.filter((entry) => entry.path === "/_door/video.mp4" && entry.status !== 0);
+    for (const entry of videoAnswers) {
+      expect([200, 206]).toContain(entry.status);
+      if (entry.status === 206) expect(entry.range).toMatch(/^bytes \d+-\d+\/\d+$/);
+    }
+    if (browserName !== "webkit" || process.platform === "darwin") {
+      expect(videoAnswers.map((entry) => entry.status)).toContain(206);
+    }
+    expect(violations).toEqual([]);
+  });
+
+  test("serves the video's bytes as they are in the export, by range, public, and a 416 past the end", async ({
+    request,
+  }) => {
+    const bytes = readFileSync(new URL(`./fixtures/demo.mp4`, import.meta.url));
+    const whole = await request.get(`${setup.alpha}/_door/video.mp4`, { maxRedirects: 0 });
+    expect(whole.status()).toBe(200);
+    expect((await whole.body()).equals(bytes)).toBe(true);
+    expect(whole.headers()).toMatchObject({
+      "content-type": "video/mp4",
+      "accept-ranges": "bytes",
+      "cache-control": "public, max-age=3600",
+      "x-robots-tag": "noindex, nofollow",
+      "x-content-type-options": "nosniff",
+    });
+    const part = await request.get(`${setup.alpha}/_door/video.mp4`, { headers: { range: "bytes=100-199" } });
+    expect(part.status()).toBe(206);
+    expect(part.headers()["content-range"]).toBe(`bytes 100-199/${bytes.length}`);
+    expect((await part.body()).equals(bytes.subarray(100, 200))).toBe(true);
+    const past = await request.get(`${setup.alpha}/_door/video.mp4`, { headers: { range: `bytes=${bytes.length}-` } });
+    expect(past.status()).toBe(416);
+    expect(past.headers()["content-range"]).toBe(`bytes */${bytes.length}`);
+    const head = await request.head(`${setup.alpha}/_door/video.mp4`);
+    expect(head.headers()["content-length"]).toBe(String(bytes.length));
+    // The export's own copy stays behind the door, and a site without a video has none to give.
+    expect((await request.get(`${setup.alpha}/${alphaVideo.video}`, { maxRedirects: 0 })).status()).toBe(401);
+    expect((await request.get(`${setup.beta}/_door/video.mp4`, { maxRedirects: 0 })).status()).toBe(404);
   });
 
   test("renders the defaults for a site that set nothing: its id as the name, and no mark", async ({ page }) => {
     await page.goto(`${setup.beta}/docs/`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Beta is coming soon.");
     await expect(page.locator("img")).toHaveCount(0);
+    await expect(page.locator("video")).toHaveCount(0);
     await expect(signInButton(page)).toBeVisible();
   });
 
@@ -262,7 +393,7 @@ test.describe("the ticket", () => {
     expect(missing?.status()).toBe(404);
     await expect(page.locator("#title")).toHaveText("Page not found.");
 
-    for (const { url, cacheControl } of caching) expect(cacheControl, url).toMatch(/no-store|private/);
+    expectCaching(caching);
   });
 
   const refusals: [string, (nonce: string, door: string) => string][] = [
