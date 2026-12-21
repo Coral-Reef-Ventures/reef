@@ -362,6 +362,15 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
       Firefox and WebKit, on macOS and in Playwright's Linux image. Asked for by streamlane.app's coming-soon page
       (streamlane #2038). Additive; lockstep: 0.10.0. Released from CI on the `v0.10.0` tag after merge: `site-tools`
       already has its trusted publisher, so no hand publish.
+- [x] 0.10.1, 2026-12-21: the gate answers a media range with at most 768 KiB (`mediaChunkBytes`), and its 206 says
+      so in `Content-Range`. On streamlane.app every request for the 5 MB video got a 413 from Amplify's CDN: Amplify
+      Hosting's compute refuses a response over about 1 MiB (1,048,528 bytes of body passed, 1,048,576 did not), and
+      Chromium asks for `bytes=0-`, which the gate answered with the whole file. A browser takes the shorter part and
+      asks for the rest as it plays. The ETag now comes from the file's bytes rather than its date, so a redeploy of
+      the same video keeps it and a resumed `If-Range` still gets a range. A request with no range (WebKitGTK's
+      GStreamer sends none) still gets the whole file, which Amplify refuses past its limit. The browser suite's fixture
+      is a padded 1 MB video whose media data sits past the first chunk, played to its end in all three browsers;
+      lockstep: 0.10.1.
 - [x] `sites`, the launcher, 2026-10-05: one dekit TUI for the seven sites on Gary's port map of that
       day (3000 Atlas, 3001 Streamlane, 3002 the CRV app, 3003 markset.org, 3004 intentset.org, 3005
       streamlane.app, 3006 driftline.app), with a preflight, `status`, `restart <name>` and `stop`. Family tooling in

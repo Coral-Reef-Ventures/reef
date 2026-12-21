@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import {
@@ -101,6 +101,14 @@ export const splitTarget = (target: string): { rawPath: string; rawQuery: string
   return at === -1 ? { rawPath: target, rawQuery: "" } : { rawPath: target.slice(0, at), rawQuery: target.slice(at) };
 };
 
+/**
+ * The most a media answer carries. Amplify Hosting's compute refuses a response over about 1 MiB with a 413 from its
+ * CDN (measured on streamlane.app, 2026-12-21: 1,048,528 bytes of body passed and 1,048,576 did not), so a range is cut
+ * to this many bytes and the 206 says so in its `Content-Range`. A browser asking `bytes=0-` for a video takes the
+ * part it gets and asks for the rest as it plays.
+ */
+export const mediaChunkBytes = 768 * 1024;
+
 /** One byte range of a file, inclusive at both ends. */
 export type ByteRange = { start: number; end: number };
 
@@ -127,11 +135,16 @@ export const parseRange = (header: string | undefined, size: number): ByteRange 
   return { start, end: last === "" ? size - 1 : Math.min(Number(last), size - 1) };
 };
 
-/** The request's range, but none when an `If-Range` names a version other than `current` (its ETag or date). */
+/**
+ * The request's range cut to `mediaChunkBytes`, but none when an `If-Range` names a version other than `current` (its
+ * ETag or date).
+ */
 const rangeOf = (request: IncomingMessage, size: number, current: string[]) => {
   const ifRange = request.headers["if-range"];
   if (ifRange !== undefined && !current.includes(String(ifRange))) return undefined;
-  return parseRange(request.headers.range, size);
+  const range = parseRange(request.headers.range, size);
+  if (range === undefined || range === "unsatisfiable") return range;
+  return { start: range.start, end: Math.min(range.end, range.start + mediaChunkBytes - 1) };
 };
 
 const mediaTypes: Record<string, string> = {
@@ -382,12 +395,35 @@ export const createGate = ({
   };
 
   const media = mediaRoutes(config.page, site);
+  const etags = new Map<string, Promise<string>>();
+
+  /**
+   * A media file's ETag, from its bytes rather than its date, so that a redeploy of the same video keeps it: a browser
+   * resuming with an `If-Range` from before the deploy still gets its range, not the whole file, which Amplify would
+   * refuse as too large.
+   */
+  const etagOf = (file: string, size: number, mtimeMs: number): Promise<string> => {
+    const key = `${file}\0${size}\0${mtimeMs}`;
+    let etag = etags.get(key);
+    if (etag === undefined) {
+      etag = new Promise((resolve, reject) => {
+        const hash = createHash("sha256");
+        createReadStream(file)
+          .on("data", (chunk) => hash.update(chunk))
+          .on("error", reject)
+          .on("end", () => resolve(`"${hash.digest("base64url").slice(0, 27)}"`));
+      });
+      etags.set(key, etag);
+      etag.catch(() => etags.delete(key));
+    }
+    return etag;
+  };
 
   /**
    * Step 3's media: the coming-soon page's video, poster and captions, the only bytes of the export the gate gives a
    * visitor without a session, and only the files the bundle named. Public for an hour, never compressed, and served
-   * by range, which Safari needs to play a video at all: one range is a 206, a range past the end a 416, anything else
-   * the whole file. An `If-Range` that names another version gets the whole file.
+   * by range, which Safari needs to play a video at all: one range is a 206 of at most `mediaChunkBytes`, a range past
+   * the end a 416, anything else the whole file. An `If-Range` that names another version gets the whole file.
    */
   const serveMedia = async (
     request: IncomingMessage,
@@ -397,7 +433,8 @@ export const createGate = ({
     const info = await stat(found.file).catch(() => null);
     if (!info?.isFile()) return empty(response, 404);
     const size = info.size;
-    const etag = `"${size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
+    const etag = await etagOf(found.file, size, info.mtimeMs).catch(() => null);
+    if (etag === null) return empty(response, 404);
     const lastModified = info.mtime.toUTCString();
     const headers: OutgoingHttpHeaders = {
       ...securityHeaders,

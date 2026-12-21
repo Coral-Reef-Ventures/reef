@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { parseGateConfig } from "../src/door/config.ts";
-import { createGate, parseRange } from "../src/door/server.ts";
+import { createGate, mediaChunkBytes, parseRange } from "../src/door/server.ts";
 import { jwksOf, makeKey } from "./door-fixtures.ts";
 
 /**
@@ -18,6 +18,9 @@ const door = "https://door.example";
 const host = "site.example";
 const video = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypisom"), Buffer.alloc(1000, 7)]);
 const poster = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+/** A video over two chunks long, as a real one is: Amplify refuses an answer over about 1 MiB. */
+const long = Buffer.concat([video.subarray(0, 12), Buffer.alloc(2 * mediaChunkBytes + 5000, 9)]);
+long.writeUInt32BE(0x01020304, mediaChunkBytes);
 const captions = "WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n";
 
 const configOf = (page: Record<string, unknown> | undefined) =>
@@ -36,6 +39,7 @@ let root: string;
 const servers: Server[] = [];
 let port: number;
 let plainPort: number;
+let longPort: number;
 
 const listen = async (page: Record<string, unknown> | undefined) => {
   const server = createServer(createGate({ config: configOf(page), site: root, now: () => 1_900_000_000 }));
@@ -51,7 +55,9 @@ beforeAll(async () => {
   await writeFile(path.join(root, "media", "demo.mp4"), video);
   await writeFile(path.join(root, "media", "demo.jpeg"), poster);
   await writeFile(path.join(root, "media", "demo.vtt"), captions);
+  await writeFile(path.join(root, "media", "long.mp4"), long);
   port = await listen({ video: "media/demo.mp4", poster: "media/demo.jpeg", captions: "media/demo.vtt" });
+  longPort = await listen({ video: "media/long.mp4" });
   plainPort = await listen(undefined);
 });
 
@@ -113,7 +119,7 @@ describe("the page's media", () => {
     expect(reply.headers["strict-transport-security"]).toMatch(/^max-age=\d+/);
     expect(reply.headers["content-encoding"]).toBeUndefined();
     expect(reply.headers["set-cookie"]).toBeUndefined();
-    expect(reply.headers.etag).toMatch(/^"[0-9a-f]+-[0-9a-f]+"$/);
+    expect(reply.headers.etag).toMatch(/^"[\w-]{27}"$/);
   });
 
   it("answers a range with 206 and exactly those bytes, as Safari asks for them", async () => {
@@ -150,6 +156,45 @@ describe("the page's media", () => {
     expect(stale.status).toBe(200);
     const current = await send("GET", "/_door/video.mp4", { range: "bytes=0-1", "if-range": String(headers.etag) });
     expect(current.status).toBe(206);
+  });
+
+  it("cuts a range to one chunk, under Amplify's limit, and the browser asks for the rest", async () => {
+    expect(mediaChunkBytes).toBeLessThan(1_000_000);
+    const first = await send("GET", "/_door/video.mp4", { range: "bytes=0-" }, longPort);
+    expect(first.status).toBe(206);
+    expect(first.headers["content-range"]).toBe(`bytes 0-${mediaChunkBytes - 1}/${long.length}`);
+    expect(first.headers["content-length"]).toBe(String(mediaChunkBytes));
+    expect(first.body.equals(long.subarray(0, mediaChunkBytes))).toBe(true);
+
+    const next = await send("GET", "/_door/video.mp4", { range: `bytes=${mediaChunkBytes}-` }, longPort);
+    expect(next.status).toBe(206);
+    expect(next.headers["content-range"]).toBe(`bytes ${mediaChunkBytes}-${2 * mediaChunkBytes - 1}/${long.length}`);
+    expect(next.body.readUInt32BE(0)).toBe(0x01020304);
+
+    const asked = await send("GET", "/_door/video.mp4", { range: `bytes=100-${long.length - 1}` }, longPort);
+    expect(asked.headers["content-range"]).toBe(`bytes 100-${mediaChunkBytes + 99}/${long.length}`);
+    const last = await send("GET", "/_door/video.mp4", { range: `bytes=${2 * mediaChunkBytes}-` }, longPort);
+    expect(last.headers["content-range"]).toBe(`bytes ${2 * mediaChunkBytes}-${long.length - 1}/${long.length}`);
+    expect(last.body.length).toBe(long.length - 2 * mediaChunkBytes);
+    const suffix = await send("HEAD", "/_door/video.mp4", { range: `bytes=-${long.length}` }, longPort);
+    expect(suffix.headers["content-range"]).toBe(`bytes 0-${mediaChunkBytes - 1}/${long.length}`);
+    expect(suffix.headers["content-length"]).toBe(String(mediaChunkBytes));
+  });
+
+  it("keeps the ETag when the same bytes come back with a new date, so a resumed range is still a range", async () => {
+    const before = await send("HEAD", "/_door/video.mp4", {}, longPort);
+    const later = new Date(Date.now() + 86_400_000);
+    await utimes(path.join(root, "media", "long.mp4"), later, later);
+    const after = await send("HEAD", "/_door/video.mp4", {}, longPort);
+    expect(after.headers["last-modified"]).not.toBe(before.headers["last-modified"]);
+    expect(after.headers.etag).toBe(before.headers.etag);
+    const resumed = await send(
+      "GET",
+      "/_door/video.mp4",
+      { range: "bytes=10-19", "if-range": String(before.headers.etag) },
+      longPort,
+    );
+    expect(resumed.status).toBe(206);
   });
 
   it("answers HEAD with the same headers and no body, for the whole file and for a range", async () => {

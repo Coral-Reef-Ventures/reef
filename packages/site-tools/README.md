@@ -159,8 +159,12 @@ before 0.10.0.
 
 Each answers with `Accept-Ranges: bytes` and supports one range (`bytes=a-b`, `bytes=a-`, `bytes=-n`), as Safari
 needs to play a video at all: a 206 with `Content-Range`, or a 416 with `Content-Range: bytes */<size>` for a range
-that starts past the end. Several ranges, or an `If-Range` naming another version (an `ETag` and `Last-Modified` come
-with each answer), get the whole file. Nothing is compressed. The headers are the gate's security headers,
+that starts past the end. A 206 carries at most 768 KiB (`mediaChunkBytes`), whatever the range asked for, and its
+`Content-Range` says which bytes it holds: Amplify Hosting's compute refuses a response over about 1 MiB with a 413,
+and a browser asks for `bytes=0-` and then for the rest as it plays. Several ranges, or an `If-Range` naming another
+version (an `ETag`, taken from the file's bytes so a redeploy keeps it, and `Last-Modified` come with each answer), get
+the whole file, as does a request with no range: behind Amplify, a video over 1 MiB reaches only a player that asks by
+range, which Chromium, Firefox and Safari do (WebKitGTK's GStreamer does not). Nothing is compressed. The headers are the gate's security headers,
 `X-Robots-Tag: noindex, nofollow` and `Cache-Control: public, max-age=3600`: the same bytes for everyone, which the
 CDN and the browser may keep for an hour. HEAD gets the headers and no body.
 
