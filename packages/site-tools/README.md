@@ -101,11 +101,11 @@ soon.", "Open for now to invited guests.", a "Have an invitation? Sign in" butto
 request's canonical next (so sign-in happens at the door and the ticket brings the invitee back to the page they asked
 for), and a "Get involved" link to `<door>/get-involved/?site=<id>`.
 
-It is the gate's own HTML and carries nothing of the site: one inline stylesheet, the mark as a `data:` URI, no
-script, no request to anywhere. It is built once when the gate starts and is the same bytes for every path except the
+It is the gate's own HTML and carries nothing of the site: one inline stylesheet, the mark as a `data:` URI, and the
+browser tab's icon as one more (`--icon`, or the mark), no script, no request to anywhere. It is built once when the gate starts and is the same bytes for every path except the
 `next` its button carries. Its headers are the gate's security headers, `X-Robots-Tag: noindex, nofollow`,
 `Cache-Control: no-store`, and a Content-Security-Policy that allows exactly that: `default-src 'none'; style-src
-'sha256-<its stylesheet>'; img-src data:` (the last only with a mark), and `base-uri`, `form-action` and
+'sha256-<its stylesheet>'; img-src data:` (the last only with a mark or an icon), and `base-uri`, `form-action` and
 `frame-ancestors` all `'none'`. HEAD gets the same headers and no body. It follows `prefers-color-scheme`, reads at
 320px, and every color pair meets WCAG AA.
 
@@ -123,6 +123,7 @@ Its content comes from the bin's flags, stored in `gate.config.json` as `page` a
 | `--name` | the site id, capitalized | 1 to 60 characters, no control character, no space at either end |
 | `--mark` | none: the name stands alone | an `.svg` or `.png` path inside the export (a link out of it is refused), at most 64 KB, inlined as base64 |
 | `--mark-dark` | none: the dark scheme shows `--mark` on a light tile | as `--mark`; only with `--mark` |
+| `--icon` | `--mark`, and none without one | as `--mark`; the browser tab's icon (0.12.0), since the gate answers `/favicon.ico` and the site's own icons with the empty 401. Give the site's favicon when the mark would not read on a dark tab bar |
 | `--accent` | `#1f2933` | `#rrggbb`, at least 3:1 on the light page (`#ffffff`) |
 | `--accent-dark` | `#d5dbe1` | `#rrggbb`, at least 3:1 on the dark page (`#11161b`) |
 

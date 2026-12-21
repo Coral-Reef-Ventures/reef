@@ -381,6 +381,11 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
       Static route per media address, with `static/` holding exactly those files, byte for byte the export's; anything
       else there is still refused. Those answers carry Amplify's headers, not the gate's, so a site sets `/_door/*`'s
       noindex and nosniff in its custom headers. Lockstep: 0.11.0.
+- [x] 0.12.0, 2026-12-21: the coming-soon page has a tab icon. It had none, and the gate answers `/favicon.ico`
+      and the site's own icons with the empty 401, so a locked site's tab showed the browser's blank page (SL-1776,
+      DL-59). The page now carries `<link rel="icon">` as a `data:` URI: `--icon` (an .svg or .png in the export,
+      checked as `--mark`) or, without it, the mark. A transparent dark mark does not read on a dark tab bar, so a
+      site whose mark is one names its favicon. Lockstep: 0.12.0.
 - [x] `sites`, the launcher, 2026-10-05: one dekit TUI for the seven sites on Gary's port map of that
       day (3000 Atlas, 3001 Streamlane, 3002 the CRV app, 3003 markset.org, 3004 intentset.org, 3005
       streamlane.app, 3006 driftline.app), with a preflight, `status`, `restart <name>` and `stop`. Family tooling in
