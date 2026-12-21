@@ -24,6 +24,14 @@ const png = Buffer.from(
   "base64",
 );
 const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypisom"), Buffer.alloc(16)]);
+const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+
+const withMedia = async () => {
+  await mkdir(path.join(out, "media"), { recursive: true });
+  await writeFile(path.join(out, "media", "demo.mp4"), mp4);
+  await writeFile(path.join(out, "media", "demo.jpeg"), jpeg);
+  await writeFile(path.join(out, "media", "demo.vtt"), "WEBVTT\n");
+};
 
 beforeEach(async () => {
   work = await mkdtemp(path.join(tmpdir(), "reef-door-bundle-"));
@@ -174,6 +182,32 @@ describe("bundleDoor", () => {
     expect((await readFile(path.join(compute, "site", "media", "demo.mp4"))).equals(mp4)).toBe(true);
   });
 
+  it("puts the page's media in static/ at their public addresses, each with a Static route ahead of /* (0.11.0)", async () => {
+    await withMedia();
+    const manifest = await bundle({
+      page: { video: "media/demo.mp4", poster: "media/demo.jpeg", captions: "media/demo.vtt" },
+    });
+    // Amplify's CDN applies a Range to a compute response as though it began at the file's first byte, and compute
+    // refuses an answer over about 1 MiB, so a video plays behind Amplify only from static/.
+    expect(manifest.routes).toEqual([
+      { path: "/_door/video.mp4", target: { kind: "Static", cacheControl: "public, max-age=3600" } },
+      { path: "/_door/poster.jpg", target: { kind: "Static", cacheControl: "public, max-age=3600" } },
+      { path: "/_door/captions.vtt", target: { kind: "Static", cacheControl: "public, max-age=3600" } },
+      { path: "/*", target: { kind: "Compute", src: "default" } },
+    ]);
+    expect(await listAll(path.join(dest, "static"))).toEqual([
+      "_door/captions.vtt",
+      "_door/poster.jpg",
+      "_door/video.mp4",
+    ]);
+    expect((await readFile(path.join(dest, "static", "_door", "video.mp4"))).equals(mp4)).toBe(true);
+    expect((await readFile(path.join(dest, "static", "_door", "poster.jpg"))).equals(jpeg)).toBe(true);
+    expect(await readFile(path.join(dest, "static", "_door", "captions.vtt"), "utf8")).toBe("WEBVTT\n");
+    const only = await bundle({ page: { video: "media/demo.mp4" } });
+    expect(only.routes.map((route) => route.path)).toEqual(["/_door/video.mp4", "/*"]);
+    expect(await listAll(path.join(dest, "static"))).toEqual(["_door/video.mp4"]);
+  });
+
   it.each([
     ["a poster without a video", { poster: "index.html" }],
     ["captions without a video", { captions: "index.html" }],
@@ -287,6 +321,7 @@ describe("checkDeployment", () => {
   it("refuses a static/ directory, which Amplify would serve around the gate", async () => {
     await bundle();
     await mkdir(path.join(dest, "static"));
+    await writeFile(path.join(dest, "static", "index.html"), "<h1>Home</h1>");
     await expect(checkDeployment(dest)).rejects.toThrow(/static/);
   });
 
@@ -295,7 +330,7 @@ describe("checkDeployment", () => {
     await rewrite((manifest) => {
       (manifest.routes as unknown[]).unshift({ path: "/_next/static/*", target: { kind: "Static" } });
     });
-    await expect(checkDeployment(dest)).rejects.toThrow(/more than one route/);
+    await expect(checkDeployment(dest)).rejects.toThrow(/exactly the page's media addresses/);
   });
 
   it("refuses a route that is not /* to Compute", async () => {
@@ -304,6 +339,62 @@ describe("checkDeployment", () => {
       manifest.routes = [{ path: "/*", target: { kind: "Static" } }];
     });
     await expect(checkDeployment(dest)).rejects.toThrow(/Compute/);
+  });
+
+  describe("with the page's media in static/", () => {
+    beforeEach(async () => {
+      await withMedia();
+      await bundle({ page: { video: "media/demo.mp4", poster: "media/demo.jpeg", captions: "media/demo.vtt" } });
+    });
+
+    it("takes the deployment bundleDoor writes", async () => {
+      await expect(checkDeployment(dest)).resolves.toMatchObject({ version: 1 });
+    });
+
+    it("refuses any other file in static/", async () => {
+      await writeFile(path.join(dest, "static", "_door", "index.html"), "<h1>Home</h1>");
+      await expect(checkDeployment(dest)).rejects.toThrow(/files other than the page's media/);
+    });
+
+    it("refuses a media file that is not the export's", async () => {
+      await writeFile(path.join(dest, "static", "_door", "video.mp4"), "other");
+      await expect(checkDeployment(dest)).rejects.toThrow(/is not the export's media\/demo\.mp4/);
+    });
+
+    it("refuses a missing media file", async () => {
+      await rm(path.join(dest, "static", "_door", "captions.vtt"));
+      await expect(checkDeployment(dest)).rejects.toThrow(/static/);
+    });
+
+    it.each([
+      ["a wildcard over the gate's own paths", { path: "/_door/*", target: { kind: "Static" } }],
+      ["another address", { path: "/index.html", target: { kind: "Static" } }],
+    ])("refuses %s", async (_name, extra) => {
+      await rewrite((manifest) => {
+        (manifest.routes as unknown[]).unshift(extra);
+      });
+      await expect(checkDeployment(dest)).rejects.toThrow(/exactly the page's media addresses/);
+    });
+
+    it("refuses a media route that sends to Compute, and /* anywhere but last", async () => {
+      await rewrite((manifest) => {
+        const routes = manifest.routes as { path: string; target: Record<string, string> }[];
+        routes[0] = { path: "/_door/video.mp4", target: { kind: "Compute", src: "default" } };
+      });
+      await expect(checkDeployment(dest)).rejects.toThrow(/must be Static/);
+      await rewrite((manifest) => {
+        (manifest.routes as unknown[]).reverse();
+      });
+      await expect(checkDeployment(dest)).rejects.toThrow(/last route must be/);
+    });
+
+    it("refuses static/ when the gate's page has no video", async () => {
+      const file = path.join(dest, "compute", "default", "gate.config.json");
+      const config = JSON.parse(await readFile(file, "utf8"));
+      config.page = {};
+      await writeFile(file, JSON.stringify(config));
+      await expect(checkDeployment(dest)).rejects.toThrow(/exactly the page's media addresses/);
+    });
   });
 
   it("refuses a bundle over the size limit", async () => {

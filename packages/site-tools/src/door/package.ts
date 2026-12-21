@@ -3,7 +3,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { type GateConfigFile, parseGateConfig, type SignoutStop } from "./config.ts";
-import { extensionOf, type MediaKind, maxMarkBytes, media, type PageConfigFile, type PageImage } from "./page.ts";
+import {
+  extensionOf,
+  type MediaKind,
+  maxMarkBytes,
+  media,
+  mediaPath,
+  type PageConfigFile,
+  type PageImage,
+} from "./page.ts";
 import { parseJwks } from "./verify.ts";
 
 /**
@@ -25,7 +33,7 @@ export const maxBundleBytes = 200 * 1024 * 1024;
 
 export type DeployManifest = {
   version: 1;
-  routes: { path: string; target: { kind: string; src?: string } }[];
+  routes: { path: string; target: { kind: string; src?: string; cacheControl?: string } }[];
   computeResources: { name: string; runtime: string; entrypoint: string }[];
   framework: { name: string; version: string };
 };
@@ -211,25 +219,85 @@ const sizeOf = async (target: string): Promise<number> => {
   return total;
 };
 
+/** How long the CDN and the browser may keep the page's media, as the gate's own answers say. */
+export const mediaCacheControl = "public, max-age=3600";
+
 /**
- * Checks a written deployment the way the lock depends on it: exactly one route, `/*` to Compute, no static/
- * directory for Amplify to serve around the gate, the gate's entry point present, and the whole under the size limit.
- * Throws naming the first thing wrong.
+ * The page's media as Amplify serves them from static/, ahead of the gate: each public address, and the file in the
+ * export it is a copy of. Amplify's compute cannot carry them: it refuses a response over about 1 MiB, and its CDN
+ * applies a request's Range to a compute response as though that response began at the file's first byte, so a
+ * video is served from static/, where the CDN answers ranges itself.
+ */
+export const staticMedia = (page: PageConfigFile): { path: string; file: string }[] =>
+  (["video", "poster", "captions"] as MediaKind[]).flatMap((kind) => {
+    const file = page[kind];
+    return file === undefined ? [] : [{ path: mediaPath(kind, file), file }];
+  });
+
+/** Every file under `root`, as `/`-joined paths relative to it. */
+const filesUnder = async (root: string, prefix = ""): Promise<string[]> => {
+  const found: string[] = [];
+  for (const entry of await readdir(path.join(root, prefix), { withFileTypes: true })) {
+    const relative = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+    if (entry.isDirectory()) found.push(...(await filesUnder(root, relative)));
+    else found.push(relative);
+  }
+  return found;
+};
+
+/**
+ * The static/ directory a deployment may have: none, or exactly the page's media, each at its public address with a
+ * Static route of its own, byte for byte the file the gate would serve. Anything else there Amplify would serve around
+ * the gate.
+ */
+const checkStatics = async (dest: string, routes: DeployManifest["routes"]) => {
+  const config = parseGateConfig(
+    JSON.parse(await readFile(path.join(dest, "compute", "default", "gate.config.json"), "utf8")),
+  );
+  const allowed = staticMedia(config.page);
+  const expected = allowed.map((entry) => entry.path).sort();
+  const routed = routes.map((route) => route.path).sort();
+  if (JSON.stringify(routed) !== JSON.stringify(expected)) {
+    throw new Error("the deployment's static routes must be exactly the page's media addresses");
+  }
+  for (const route of routes) {
+    if (route.target?.kind !== "Static" || route.target.src !== undefined) {
+      throw new Error(`the route ${route.path} must be Static, or /* to Compute last`);
+    }
+  }
+  const entries = await readdir(dest);
+  const files = entries.includes("static") ? (await filesUnder(path.join(dest, "static"))).sort() : [];
+  if (JSON.stringify(files.map((file) => `/${file}`)) !== JSON.stringify(expected)) {
+    throw new Error(
+      "the deployment has a static/ directory with files other than the page's media, which bypasses the gate",
+    );
+  }
+  for (const entry of allowed) {
+    const served = await readFile(path.join(dest, "static", ...entry.path.slice(1).split("/")));
+    const source = await readFile(path.join(dest, "compute", "default", "site", ...entry.file.split("/")));
+    if (!served.equals(source)) throw new Error(`the deployment's ${entry.path} is not the export's ${entry.file}`);
+  }
+};
+
+/**
+ * Checks a written deployment the way the lock depends on it: its last route `/*` to Compute, and before it only a
+ * Static route for each of the page's media, with static/ holding exactly those files and nothing else for Amplify to
+ * serve around the gate; the gate's entry point present; and the whole under the size limit. Throws naming the first
+ * thing wrong.
  */
 export const checkDeployment = async (dest: string, maxBytes = maxBundleBytes): Promise<DeployManifest> => {
   const manifest = JSON.parse(await readFile(path.join(dest, "deploy-manifest.json"), "utf8")) as DeployManifest;
-  const [route, ...others] = manifest.routes ?? [];
-  if (others.length > 0) throw new Error("the deployment has more than one route; only /* to Compute may exist");
+  const routes = manifest.routes ?? [];
+  const route = routes.at(-1);
   if (route?.path !== "/*" || route.target?.kind !== "Compute" || route.target.src !== "default") {
-    throw new Error("the deployment's one route must be /* to Compute default");
+    throw new Error("the deployment's last route must be /* to Compute default");
   }
   const [compute, ...moreCompute] = manifest.computeResources ?? [];
   if (moreCompute.length > 0 || compute?.name !== "default" || compute.entrypoint !== "server.mjs") {
     throw new Error("the deployment must have one compute resource, default, entered at server.mjs");
   }
-  const entries = await readdir(dest);
-  if (entries.includes("static")) throw new Error("the deployment has a static/ directory, which bypasses the gate");
   await stat(path.join(dest, "compute", "default", "server.mjs"));
+  await checkStatics(dest, routes.slice(0, -1));
   const size = await sizeOf(dest);
   if (size > maxBytes) throw new Error(`the deployment is ${size} bytes, over the ${maxBytes} limit`);
   return manifest;
@@ -250,8 +318,8 @@ await startGate({
 
 /**
  * Writes `.amplify-hosting` for a locked site: the static export under compute/default/site, the gate beside it with
- * its configuration, and a deployment manifest with one route, `/*` to Compute, so Amplify serves every byte through
- * the gate. The JWKS is fetched and checked first, and the result is checked after, so a build that would ship an open
+ * its configuration, and a deployment manifest whose last route is `/*` to Compute, so Amplify serves every byte
+ * through the gate but the page's media, which static/ carries at their public addresses ahead of it (0.11.0). The JWKS is fetched and checked first, and the result is checked after, so a build that would ship an open
  * or unusable gate fails instead.
  */
 export const bundleDoor = async (options: BundleDoorOptions): Promise<DeployManifest> => {
@@ -292,9 +360,18 @@ export const bundleDoor = async (options: BundleDoorOptions): Promise<DeployMani
   await writeFile(path.join(compute, "server.mjs"), entryPoint(version));
   await writeFile(path.join(compute, "gate.config.json"), `${JSON.stringify(configFile, null, 2)}\n`);
   await cp(out, path.join(compute, "site"), { recursive: true });
+  const statics = staticMedia(configFile.page ?? {});
+  for (const entry of statics) {
+    const target = path.join(dest, "static", ...entry.path.slice(1).split("/"));
+    await mkdir(path.dirname(target), { recursive: true });
+    await cp(path.join(compute, "site", ...entry.file.split("/")), target);
+  }
   const manifest: DeployManifest = {
     version: 1,
-    routes: [{ path: "/*", target: { kind: "Compute", src: "default" } }],
+    routes: [
+      ...statics.map((entry) => ({ path: entry.path, target: { kind: "Static", cacheControl: mediaCacheControl } })),
+      { path: "/*", target: { kind: "Compute", src: "default" } },
+    ],
     computeResources: [{ name: "default", runtime: "nodejs24.x", entrypoint: "server.mjs" }],
     framework: { name: "crv-door-gate", version },
   };

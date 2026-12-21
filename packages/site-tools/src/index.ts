@@ -17,6 +17,8 @@ export {
   fetchJwks,
   gateFiles,
   maxBundleBytes,
+  mediaCacheControl,
+  staticMedia,
 } from "./door/package.ts";
 export {
   type ComingSoon,
