@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 
 import { type APIResponse, type BrowserContext, expect, type Page, test } from "@playwright/test";
 
-import { signoutCookies } from "../src/door/server.ts";
+import { mediaChunkBytes as chunk, signoutCookies } from "../src/door/server.ts";
 import { makeKey, signTicket, type TestKey, tamper, ticketClaims } from "../test/door-fixtures.ts";
 import { alphaPage, alphaVideo } from "./global-setup.ts";
 
@@ -183,6 +183,22 @@ test.describe("the leak check", () => {
   });
 });
 
+/**
+ * The video's answers a page saw: each a 206 of at most one chunk, and, unless the browser asks for the whole file
+ * (`wholeAllowed`), the first chunk and then more.
+ */
+const expectChunked = (answers: { status: number; range: string | undefined }[], wholeAllowed: boolean) => {
+  for (const entry of answers) {
+    if (wholeAllowed && entry.status === 200) continue;
+    expect(entry.status).toBe(206);
+    const [, start = "", end = ""] = /^bytes (\d+)-(\d+)\/\d+$/.exec(entry.range ?? "") ?? [];
+    expect(Number(end) - Number(start) + 1).toBeLessThanOrEqual(chunk);
+  }
+  if (wholeAllowed) return;
+  expect(answers.some((entry) => /^bytes 0-/.test(entry.range ?? ""))).toBe(true);
+  expect(answers.some((entry) => /^bytes [1-9]/.test(entry.range ?? ""))).toBe(true);
+};
+
 test.describe("the coming-soon page", () => {
   const rgb = (hex: string) => `rgb(${[1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(", ")})`;
   const styleOf = (page: Page, selector: string, property: string) =>
@@ -266,26 +282,27 @@ test.describe("the coming-soon page", () => {
     const played = await video.evaluate(async (element: HTMLVideoElement) => {
       element.muted = true;
       await element.play();
+      // To the end: the video is longer than one of the gate's chunks, so the browser has to ask for the rest.
       await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`stuck at ${element.currentTime}`)), 10_000);
+        const timer = setTimeout(() => reject(new Error(`stuck at ${element.currentTime}`)), 15_000);
         const check = () => {
-          if (element.currentTime > 0.2) {
+          if (element.ended) {
             clearTimeout(timer);
             resolve();
           } else requestAnimationFrame(check);
         };
         check();
       });
-      element.pause();
       const track = element.textTracks[0];
       return {
+        ended: element.ended,
         width: element.videoWidth,
         duration: element.duration,
         error: element.error?.code ?? null,
         track: track ? { kind: track.kind, mode: track.mode } : null,
       };
     });
-    expect(played).toMatchObject({ width: 160, error: null, track: { kind: "captions" } });
+    expect(played).toMatchObject({ ended: true, width: 192, error: null, track: { kind: "captions" } });
     expect(played.duration).toBeGreaterThan(1.5);
     await expect(page.locator("track")).toHaveAttribute("default", "");
     // The captions load under the page's policy: the track element reports LOADED, with its one cue. Whether a default
@@ -300,18 +317,16 @@ test.describe("the coming-soon page", () => {
       .toEqual([2, 1]);
     // The poster came from the gate too, a real image under img-src 'self'.
     expect(media.filter((entry) => entry.path === "/_door/poster.png").map((entry) => entry.status)).toContain(200);
-    // Every browser asks for a video by range, which is why the gate answers 206.
-    // Each answer is the whole file or one well-formed range. WebKit on Linux fetches media through GStreamer, which
-    // Playwright mostly reports as status 0, so there the 206 is pinned by the request-level test below; every other
-    // browser is seen asking by range and getting 206.
-    const videoAnswers = media.filter((entry) => entry.path === "/_door/video.mp4" && entry.status !== 0);
-    for (const entry of videoAnswers) {
-      expect([200, 206]).toContain(entry.status);
-      if (entry.status === 206) expect(entry.range).toMatch(/^bytes \d+-\d+\/\d+$/);
-    }
-    if (browserName !== "webkit" || process.platform === "darwin") {
-      expect(videoAnswers.map((entry) => entry.status)).toContain(206);
-    }
+    // Every browser but one asks for a video by range, and every answer is one range of at most a chunk: never the whole
+    // file, which Amplify refuses over about 1 MiB (it did, on streamlane.app's 5 MB video). WebKit on Linux fetches
+    // media through GStreamer, which asks with no Range at all and gets the whole file (a player that does that cannot
+    // play a video over 1 MiB behind Amplify), and which Playwright mostly reports as status 0; there the chunks are
+    // pinned by the request-level test below. Every other browser is seen getting the first chunk and asking for more.
+    const linuxWebkit = browserName === "webkit" && process.platform !== "darwin";
+    expectChunked(
+      media.filter((entry) => entry.path === "/_door/video.mp4" && entry.status !== 0),
+      linuxWebkit,
+    );
     expect(violations).toEqual([]);
   });
 
@@ -333,6 +348,13 @@ test.describe("the coming-soon page", () => {
     expect(part.status()).toBe(206);
     expect(part.headers()["content-range"]).toBe(`bytes 100-199/${bytes.length}`);
     expect((await part.body()).equals(bytes.subarray(100, 200))).toBe(true);
+    // An open range gets one chunk, under Amplify's limit on a compute answer; the bytes after it are the next range.
+    const open = await request.get(`${setup.alpha}/_door/video.mp4`, { headers: { range: "bytes=0-" } });
+    expect(open.status()).toBe(206);
+    expect(open.headers()["content-range"]).toBe(`bytes 0-${chunk - 1}/${bytes.length}`);
+    const rest = await request.get(`${setup.alpha}/_door/video.mp4`, { headers: { range: `bytes=${chunk}-` } });
+    expect(rest.headers()["content-range"]).toBe(`bytes ${chunk}-${bytes.length - 1}/${bytes.length}`);
+    expect(Buffer.concat([await open.body(), await rest.body()]).equals(bytes)).toBe(true);
     const past = await request.get(`${setup.alpha}/_door/video.mp4`, { headers: { range: `bytes=${bytes.length}-` } });
     expect(past.status()).toBe(416);
     expect(past.headers()["content-range"]).toBe(`bytes */${bytes.length}`);
