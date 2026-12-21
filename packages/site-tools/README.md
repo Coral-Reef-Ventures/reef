@@ -39,9 +39,10 @@ or `--chrome`.
 ## The door gate
 
 `reef-door-bundle` turns a static export into an Amplify deployment that serves nothing without a session from the
-door. It writes `.amplify-hosting/` with the export inside the gate's compute bundle and a deployment manifest with
-exactly one route, `/*` to Compute, and no static route, so every byte (pages, RSC payloads, `_next/static` chunks,
-images, social cards, the 404 page) is answered by the gate. The app runs on platform `WEB_COMPUTE` with the cache
+door. It writes `.amplify-hosting/` with the export inside the gate's compute bundle and a deployment manifest whose
+last route is `/*` to Compute, so every byte (pages, RSC payloads, `_next/static` chunks, images, social cards, the
+404 page) is answered by the gate. The only routes before it are the coming-soon page's video, poster and captions,
+when it has them (below). The app runs on platform `WEB_COMPUTE` with the cache
 type `AMPLIFY_MANAGED`, so cookies are in the CDN's cache key.
 
 ```sh
@@ -52,7 +53,8 @@ reef-door-bundle --site <id> --door-url https://<door> --hosts <host> --jwks-url
 Each flag falls back to an environment variable, so a build spec can set them per app: `CRV_DOOR_URL`,
 `CRV_DOOR_HOSTS`, `CRV_DOOR_JWKS_URL`, `CRV_DOOR_SIGNOUT_CHAIN` and `CRV_DOOR_HOST_HEADER` (`host`, the default, or
 `x-forwarded-host` if the platform rewrites Host). The bin fetches the JWKS and fails the build if it is unreachable,
-empty, or anything but P-256 public keys; it refuses a `static/` directory, a second route and a bundle over 200 MB.
+empty, or anything but P-256 public keys; it refuses a route other than the page's media before `/*`, a `static/`
+directory holding anything but those files as the export has them, and a bundle over 200 MB.
 
 The gate is a Node server with no dependencies (it imports Node's own modules and nothing else, which a test holds),
 listening on port 3000. For every request, in order:
@@ -156,6 +158,17 @@ routes are fixed, they name the three files the bundle was given, and a request 
 the export still gets the 401. As with the mark, name only files meant to be public. A gate built without `--video`
 answers those addresses with the empty 404 it always has, and its page and headers are byte for byte what they were
 before 0.10.0.
+
+**Behind Amplify, the media are served from `static/`** (0.11.0). `reef-door-bundle` copies each to
+`.amplify-hosting/static/` at its address and puts a Static route for exactly that path, `cacheControl` `public,
+max-age=3600`, ahead of `/*`, so Amplify's CDN serves the bytes from its own storage and answers ranges itself. The
+gate cannot serve a video there: Amplify's compute refuses a response over about 1 MiB with a 413, and its CDN applies
+a request's Range to a compute response as though that response began at the file's first byte, so a gate's 206 for
+`bytes=786432-` reached the browser empty (dev.streamlane.app, 2026-12-21). Those three answers therefore carry
+Amplify's headers, not the gate's: a site gives `/_door/*` at least `X-Robots-Tag: noindex, nofollow` and
+`X-Content-Type-Options: nosniff` in its Amplify custom headers. They are also served on every domain of the branch,
+not only the gate's hosts, which changes nothing for bytes that are public anyway. The gate's own routes, below, still
+answer them wherever server.mjs runs without Amplify (the browser suite, a local run).
 
 Each answers with `Accept-Ranges: bytes` and supports one range (`bytes=a-b`, `bytes=a-`, `bytes=-n`), as Safari
 needs to play a video at all: a 206 with `Content-Range`, or a 416 with `Content-Range: bytes */<size>` for a range
