@@ -46,7 +46,13 @@ describe("comingSoon", () => {
 
   it("carries the mark inline and runs nothing: no script, no stylesheet link, no URL it would fetch", () => {
     expect(html).toContain(`<img class="mark-light" src="data:image/svg+xml;base64,${mark.data}" alt="">`);
-    expect(html).not.toMatch(/<script|<link|<iframe|<object|<embed|<form|\son\w+=/i);
+    // The one link is the tab's icon, inline as well.
+    expect([...html.matchAll(/<link[^>]*>/g)].map(([tag]) => tag)).toEqual([
+      `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,${mark.data}">`,
+    ]);
+    expect(html.replace(/<link rel="icon"[^>]*>/, "")).not.toMatch(
+      /<script|<link|<iframe|<object|<embed|<form|\son\w+=/i,
+    );
     expect(html).not.toMatch(/style="/);
     // Every src is a data URI, and the only absolute URL is the door's Get involved link, which is a navigation.
     for (const [, src] of html.matchAll(/\ssrc="([^"]*)"/g)) expect(src).toMatch(/^data:image\//);
@@ -92,11 +98,25 @@ describe("comingSoon", () => {
     expect(styleOf(both)).toContain(".mark-light{display:none}.mark-dark{display:block}");
   });
 
+  it("gives the tab the site's icon when it has one, and the mark otherwise", () => {
+    const icon = { type: "image/png" as const, data: Buffer.from("\x89PNG icon").toString("base64") };
+    const withIcon = comingSoon(parsePageConfig({ mark, icon }, "alpha"), door, "alpha");
+    const iconHtml = withIcon.html("/");
+    expect(iconHtml).toContain(`<link rel="icon" type="image/png" href="data:image/png;base64,${icon.data}">`);
+    expect(iconHtml).toContain(`<img class="mark-light" src="data:image/svg+xml;base64,${mark.data}" alt="">`);
+    expect(iconHtml.indexOf("<link")).toBeLessThan(iconHtml.indexOf("</head>"));
+    // An icon alone, with no mark, still lets data: images through.
+    const iconOnly = comingSoon(parsePageConfig({ icon }, "alpha"), door, "alpha");
+    expect(iconOnly.csp).toContain("img-src data:");
+    expect(iconOnly.html("/")).not.toContain("<img");
+  });
+
   it("renders a correct page with no configuration at all: the site id as the name, no mark, a neutral button", () => {
     const plain = comingSoon(parsePageConfig(undefined, "alpha"), door, "alpha").html("/");
     expect(plain).toContain("<h1>Alpha is coming soon.</h1>");
     expect(plain).toContain('<p class="lockup"><span>Alpha</span></p>');
     expect(plain).not.toContain("<img");
+    expect(plain).not.toContain("<link");
     expect(styleOf(plain)).toContain(`--accent:${defaultAccent};--on-accent:#ffffff`);
   });
 });
@@ -156,6 +176,8 @@ describe("parsePageConfig", () => {
     ["a mark that is not base64", { mark: { type: "image/png", data: "<svg>" } }],
     ["a mark over 64 KB", { mark: { type: "image/png", data: Buffer.alloc(65 * 1024).toString("base64") } }],
     ["a dark mark with no mark", { markDark }],
+    ["an icon of another type", { icon: { type: "image/x-icon", data: "AAAA" } }],
+    ["an icon over 64 KB", { icon: { type: "image/png", data: Buffer.alloc(65 * 1024).toString("base64") } }],
   ])("refuses %s", (_name, value) => {
     expect(() => parsePageConfig(value, "alpha")).toThrow();
   });

@@ -1,6 +1,6 @@
 {
   "name": "@coralreefventures/sign-in",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "One sign-in for a family of products: a person id of the family's own, each way a person signs in linked to it, and a token that carries it.",
   "license": "MIT",
   "type": "module",

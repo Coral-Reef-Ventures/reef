@@ -142,6 +142,7 @@ describe("bundleDoor", () => {
         name: "Alpha Site",
         mark: "/brand/mark.svg",
         markDark: "brand/mark-dark.png",
+        icon: "brand/mark-dark.png",
         accent: "#2A5A8C",
         accentDark: "#A8C6E8",
       },
@@ -151,6 +152,7 @@ describe("bundleDoor", () => {
       name: "Alpha Site",
       mark: { type: "image/svg+xml", data: Buffer.from(svg).toString("base64") },
       markDark: { type: "image/png", data: png.toString("base64") },
+      icon: { type: "image/png", data: png.toString("base64") },
       accent: "#2A5A8C",
       accentDark: "#A8C6E8",
     });

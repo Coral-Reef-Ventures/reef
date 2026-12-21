@@ -66,6 +66,8 @@ export type BundlePageOptions = {
   name?: string | undefined;
   mark?: string | undefined;
   markDark?: string | undefined;
+  /** The tab's icon, an .svg or .png inside the export; the mark by default. */
+  icon?: string | undefined;
   accent?: string | undefined;
   accentDark?: string | undefined;
   /** An .mp4 inside the export, up to 20 MB, which the page shows and the gate serves at /_door/video.mp4. */
@@ -161,6 +163,7 @@ const pageFile = async (out: string, options: BundlePageOptions = {}): Promise<P
     ...(options.name !== undefined && { name: options.name }),
     ...(options.mark !== undefined && { mark: await readMark(out, options.mark) }),
     ...(options.markDark !== undefined && { markDark: await readMark(out, options.markDark) }),
+    ...(options.icon !== undefined && { icon: await readMark(out, options.icon) }),
     ...(options.accent !== undefined && { accent: options.accent }),
     ...(options.accentDark !== undefined && { accentDark: options.accentDark }),
     ...(options.video !== undefined && { video: await readMedia(out, options.video, "video") }),

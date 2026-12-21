@@ -17,6 +17,11 @@ export type PageConfigFile = {
   mark?: PageImage;
   /** The mark for a dark scheme. Without it the dark scheme shows `mark` on a light tile. */
   markDark?: PageImage;
+  /**
+   * The browser tab's icon (0.12.0). `mark` by default, so a page with a mark always has one; give it when the mark
+   * would not read on a tab bar, such as a transparent dark mark in a dark browser, and the site's own favicon would.
+   */
+  icon?: PageImage;
   /** The button's color in the light scheme, `#rrggbb`. */
   accent?: string;
   /** The button's color in the dark scheme, `#rrggbb`. */
@@ -33,7 +38,7 @@ export type PageConfigFile = {
 };
 
 export type PageConfig = Required<Pick<PageConfigFile, "name" | "accent" | "accentDark">> &
-  Pick<PageConfigFile, "mark" | "markDark" | "video" | "poster" | "captions">;
+  Pick<PageConfigFile, "mark" | "markDark" | "icon" | "video" | "poster" | "captions">;
 
 /** The media the page may show, each by its flag: the extensions it accepts, and the most bytes it may have. */
 export const media = {
@@ -136,6 +141,15 @@ const checkMedia = (value: unknown, kind: MediaKind): string | undefined => {
   return value;
 };
 
+/** The mark, the dark mark and the tab's icon, each checked, the ones a site set alone, and the dark mark only beside a mark. */
+const checkImages = (file: PageConfigFile): Pick<PageConfig, "mark" | "markDark" | "icon"> => {
+  const mark = checkImage(file.mark, "mark");
+  const markDark = checkImage(file.markDark, "dark mark");
+  if (markDark && !mark) throw new Error("the page has a dark mark but no mark");
+  const icon = checkImage(file.icon, "icon");
+  return { ...(mark && { mark }), ...(markDark && { markDark }), ...(icon && { icon }) };
+};
+
 /** The video, its poster and its captions, each checked, and the poster and captions only beside a video. */
 const checkMediaSet = (file: PageConfigFile) => {
   const video = checkMedia(file.video, "video");
@@ -172,16 +186,13 @@ export const parsePageConfig = (value: unknown, site: string): PageConfig => {
   }
   if ([...name].some((c) => c <= "\u001f" || c === "\u007f"))
     throw new Error("the page's name has a control character");
-  const mark = checkImage(file.mark, "mark");
-  const markDark = checkImage(file.markDark, "dark mark");
-  if (markDark && !mark) throw new Error("the page has a dark mark but no mark");
+  const images = checkImages(file);
   const { video, poster, captions } = checkMediaSet(file);
   return {
     name,
     accent: checkColor(file.accent, defaultAccent, "accent", surfaces.light.background),
     accentDark: checkColor(file.accentDark, defaultAccentDark, "dark accent", surfaces.dark.background),
-    ...(mark && { mark }),
-    ...(markDark && { markDark }),
+    ...images,
     ...(video && { video }),
     ...(poster && { poster }),
     ...(captions && { captions }),
@@ -267,8 +278,12 @@ export const comingSoon = (page: PageConfig, door: string, site: string): Coming
     ? `<img class="mark-light" src="${dataUri(page.mark)}" alt="">` +
       (page.markDark ? `<img class="mark-dark" src="${dataUri(page.markDark)}" alt="">` : "")
     : "";
+  // The tab's icon is inline too: the gate answers /favicon.ico and the site's own icons with the empty 401, so without
+  // it the tab shows the browser's blank page.
+  const tabIcon = page.icon ?? page.mark;
+  const iconLink = tabIcon ? `<link rel="icon" type="${tabIcon.type}" href="${dataUri(tabIcon)}">` : "";
   // The video and its poster are the page's only requests, to its own origin. A track is fetched under media-src.
-  const imgSources = [...(page.poster ? ["'self'"] : []), ...(page.mark ? ["data:"] : [])];
+  const imgSources = [...(page.poster ? ["'self'"] : []), ...(tabIcon ? ["data:"] : [])];
   const video = page.video
     ? `<video class="video" controls preload="none" playsinline aria-label="${name}, a short video"` +
       (page.poster ? ` poster="${mediaPath("poster", page.poster)}"` : "") +
@@ -293,7 +308,7 @@ export const comingSoon = (page: PageConfig, door: string, site: string): Coming
     '<meta name="color-scheme" content="light dark">' +
     '<meta name="robots" content="noindex, nofollow">' +
     '<meta name="referrer" content="strict-origin-when-cross-origin">' +
-    `<title>${name} is coming soon</title><style>${css}</style></head>`;
+    `<title>${name} is coming soon</title>${iconLink}<style>${css}</style></head>`;
   const before =
     `<body><main><p class="lockup">${marks}<span>${name}</span></p>` +
     `<h1>${name} is coming soon.</h1><p class="lede">Open for now to invited guests.</p>${video}` +
