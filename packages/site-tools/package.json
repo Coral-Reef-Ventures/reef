@@ -1,7 +1,7 @@
 {
   "name": "@coralreefventures/site-tools",
-  "version": "0.12.0",
-  "description": "Command-line tools for a Coral Reef public site: serve the static export as the host does, gate it with Lighthouse, and lock it behind the door.",
+  "version": "0.13.0",
+  "description": "Command-line tools for a Coral Reef product: serve a site's static export as the host does, gate it with Lighthouse, lock it behind the door, and publish a prod deploy's GitHub release.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -20,6 +20,7 @@
     "static-site",
     "lighthouse",
     "amplify",
+    "github-release",
     "coral-reef"
   ],
   "files": [
@@ -30,7 +31,8 @@
   "bin": {
     "reef-serve": "./dist/bin/reef-serve.js",
     "reef-lighthouse": "./dist/bin/reef-lighthouse.js",
-    "reef-door-bundle": "./dist/bin/reef-door-bundle.js"
+    "reef-door-bundle": "./dist/bin/reef-door-bundle.js",
+    "reef-production-release": "./dist/bin/reef-production-release.js"
   },
   "exports": {
     ".": {

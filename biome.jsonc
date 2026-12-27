@@ -73,6 +73,20 @@
       }
     },
     {
+      // GitHub's REST API names its fields in snake_case (tag_name, target_commitish, make_latest), and the release
+      // code reads and sends them as GitHub writes them.
+      "includes": [
+        "packages/site-tools/src/release/**",
+        "packages/site-tools/src/bin/reef-production-release.ts",
+        "packages/site-tools/test/release-*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": { "useNamingConvention": "off" }
+        }
+      }
+    },
+    {
       // Vitest and Playwright discover their config and global setup by convention and require a default export,
       // and a CSS module's type declaration describes a bundler that hands class names over as one.
       "includes": ["**/vitest.config.ts", "**/playwright.config.ts", "**/e2e/global-setup.ts", "**/*.d.ts"],

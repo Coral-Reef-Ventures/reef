@@ -49,7 +49,7 @@ assert.equal(
 );
 console.log("sign-in: ok");
 
-// site-tools: the library, and the two bins
+// site-tools: the library, and the bins
 mkdirSync("out", { recursive: true });
 writeFileSync("out/index.html", "<h1>Home</h1>");
 writeFileSync("out/404.html", "<h1>Page not found.</h1>");
@@ -59,7 +59,7 @@ const { server, url } = await serve({ root: "out", port: 0 });
 assert.equal((await fetch(`${url}/`)).status, 200);
 assert.equal((await fetch(`${url}/nope/`)).status, 404);
 server.close();
-for (const bin of ["reef-serve", "reef-lighthouse", "reef-door-bundle"]) {
+for (const bin of ["reef-serve", "reef-lighthouse", "reef-door-bundle", "reef-production-release"]) {
   const help = execFileSync("pnpm", ["exec", bin, "--help"], { encoding: "utf8" });
   assert.match(help, new RegExp(`^${bin} `), `${bin} prints its usage`);
 }

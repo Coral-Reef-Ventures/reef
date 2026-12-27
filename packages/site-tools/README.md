@@ -1,8 +1,9 @@
 # @coralreefventures/site-tools
 
-Three command-line tools for a Coral Reef public site, which is a Next.js static export served by Amplify Hosting.
-Both sites carried the first two as `scripts/serve.ts` and `scripts/lighthouse.ts`; they are bins now, and the
-products' scripts go. The third locks a site behind the door.
+Command-line tools for a Coral Reef product. Three are for its public site, which is a Next.js static export served by
+Amplify Hosting. Both sites carried the first two as `scripts/serve.ts` and `scripts/lighthouse.ts`; they are bins now,
+and the products' scripts go. The third locks a site behind the door. The fourth, `reef-production-release`, publishes
+the GitHub release for a product's prod deploy (0.13.0).
 
 ```sh
 reef-serve [--root out] [--port 3140]
@@ -10,6 +11,7 @@ reef-lighthouse [--root out] [--reports lighthouse] [--port 3160] [--threshold 9
 reef-door-bundle --site <id> [--out out] --door-url <url> --hosts <h1,h2> --jwks-url <url> [--signout-chain id=host,...]
                  [--name <display name>] [--mark <file>] [--mark-dark <file>] [--accent #rrggbb] [--accent-dark #rrggbb]
                  [--video <file.mp4> [--poster <file>] [--captions <file.vtt>]]
+reef-production-release <commit> [--release <version>] [--repository <owner/name>] [--dry-run]
 ```
 
 `reef-serve` serves the export the way Amplify does, for Playwright and Lighthouse: a directory answers with its
@@ -189,6 +191,39 @@ browser's own range requests answered 206 in Chromium, Firefox and WebKit.
 
 The gate holds only public keys, takes all of its configuration as data and names no product. The ticket issuer, the
 door and the site registry are the door's own.
+
+## The production release
+
+`reef-production-release` publishes the GitHub release for a prod deploy, at the commit it shipped. A published release
+is how a repository tells Streamlane it shipped: delivery binds it to the team's release and marks the items it carries
+delivered. A deploy that only moves a `deployed/` tag tells it nothing, because such a tag never names a release.
+Streamlane wrote it (its ADR 0104, amended for SL-325) and Driftline needed the same (DL-29), so it lives here, as one
+copy.
+
+```sh
+GH_TOKEN=... reef-production-release "$SHA" --release "$RELEASE"
+```
+
+- **No version given:** it publishes the repository's one open draft at the commit, whatever its tag. That is the draft
+  Create GitHub draft… makes from a planned release. With no draft, or several, it makes a release named for the deploy's
+  date in UTC (`v2026.12.26`, and a second that day `v2026.12.26.2`), with a `::warning::` that says why.
+- **A version given:** a draft whose tag or name is that version is published; else a release is made, tagged with a
+  leading `v`. A name that does not read as a version (an optional `v`, then a digit) is refused. So is a version
+  whose tag or release already names another commit.
+- **Nothing is made** for a commit a release already names, or in a public repository.
+- **Every release it publishes** is published, never a pre-release, and marked latest. Delivery takes no pre-release for
+  a release.
+
+It reads and writes with `gh` and `GH_TOKEN`. The token needs `contents: write`, so it sees drafts. A GET reads every
+page without `--slurp`, which the gh of Ubuntu 24.04 (2.45) lacks. The repository is `--repository` or
+`GITHUB_REPOSITORY`. In a run, `GITHUB_RUN_ID` and `GITHUB_WORKFLOW` name the run in the release's notes. It prints
+GitHub's workflow commands and exits 1 only when it could not read or write. So a deploy calls it last, in a step with
+`continue-on-error` and a timeout of its own, and says a failure out loud with the command to run by hand, first with
+`--dry-run`.
+
+What may name a release is Streamlane's rule (RULE-RELEASES-NOT-A-RELEASE, RULE-RELEASES-ONE-VERSION). `versionRule` is
+a copy of it, because nothing here imports a product. `planProductionRelease` takes a product's own rule as `rule`, and
+the library exports the plan, the request and the reads.
 
 ## The library
 

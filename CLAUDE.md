@@ -45,14 +45,16 @@ packages/
                them to one SiteConfig. `/testing` is clientReach, the server-only walk. `/base.css` is the shared
                global rules and layout tokens; a site's globals.css keeps the colors. Ships .tsx and .module.css as
                source: consumers add it to Next's transpilePackages.
-  site-tools/  reef-serve, reef-lighthouse and reef-door-bundle, bins. The one package with a build (tsc on prepack),
+  site-tools/  reef-serve, reef-lighthouse, reef-door-bundle and reef-production-release, bins. The one package with a build (tsc on prepack),
                because Node refuses to strip types from a file under node_modules, and a bin is run by Node.
                src/door/ is the gate that locks a site behind coralreefventures.com's door (0.2.0): verify.ts (ES256
                JWS against a JWKS), next.ts (canonicalNext), config.ts (gate.config.json), server.ts (the gate's
                request order), page.ts (the coming-soon page a page load without a session gets, 0.4.0, and its video, 0.10.0) and
                package.ts (bundleDoor, which writes .amplify-hosting with /* to Compute, and before it a Static route for each of the page's media, 0.11.0). The gate imports Node's modules and its own files only, because the compute bundle carries
                no node_modules: bundleDoor copies those compiled files (gateFiles, held against the imports by a
-               test) beside a server.mjs entry. e2e/ runs it in three browsers (below).
+               test) beside a server.mjs entry. e2e/ runs it in three browsers (below). src/release/ is the
+               production release (0.13.0): plan.ts (what a prod deploy publishes, pure), gh.ts (gh api, every page
+               without --slurp) and version.ts (a copy of Streamlane's version rule, which a product may replace).
   theme/       createBrandTheme(tokens, config) and themeCss(theme, { generatedBy, resolver }). A product's
                packages/theme is its tokens file plus a call. test/fixtures/ holds both products' tokens files and
                committed theme.css, copied 2026-10-04 and named by origin, and the test regenerates each byte for
@@ -386,6 +388,14 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
       DL-59). The page now carries `<link rel="icon">` as a `data:` URI: `--icon` (an .svg or .png in the export,
       checked as `--mark`) or, without it, the mark. A transparent dark mark does not read on a dark tab bar, so a
       site whose mark is one names its favicon. Lockstep: 0.12.0.
+- [x] 0.13.0, 2026-12-26: `reef-production-release`, a site-tools bin, publishes the GitHub release for a product's
+      prod deploy. It is lifted from Streamlane's `scripts/release/production-release{,-plan}.ts` and `gh-pages.ts`,
+      with SL-325's draft publishing and SL-1422's paging without `--slurp`, so Streamlane and Driftline publish
+      with one copy. Driftline asked for it (DL-29) and Gary chose site-tools over a new package on 2026-12-26: CI
+      releases it with the rest, with no hand publish. Streamlane's version rule is copied as `versionRule`, which a
+      product may replace (`rule`), because nothing here imports a product. The repository is required, not
+      defaulted, and the release's notes name the run's own workflow. Additive; lockstep: 0.13.0. Streamlane
+      switching to it is Streamlane's own item.
 - [x] `sites`, the launcher, 2026-10-05: one dekit TUI for the seven sites on Gary's port map of that
       day (3000 Atlas, 3001 Streamlane, 3002 the CRV app, 3003 markset.org, 3004 intentset.org, 3005
       streamlane.app, 3006 driftline.app), with a preflight, `status`, `restart <name>` and `stop`. Family tooling in
