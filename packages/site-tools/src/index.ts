@@ -54,6 +54,17 @@ export {
   reportBase,
   runLighthouse,
 } from "./lighthouse.ts";
+export { type Api, ghApi, ghPages, mergePages, parsePages } from "./release/gh.ts";
+export {
+  dateTag,
+  type HostRelease,
+  type PlanInput,
+  type ProductionReleasePlan,
+  planProductionRelease,
+  readRepository,
+  releaseRequest,
+} from "./release/plan.ts";
+export { readsAsVersion, sameVersion, type VersionRule, versionRule } from "./release/version.ts";
 export {
   contentTypeOf,
   createStaticServer,
