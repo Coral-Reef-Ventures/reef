@@ -17,6 +17,7 @@ import {
   css,
   html,
   knowsMantine,
+  organizations,
   pagesFromSitemap,
   preToken,
   serve,
@@ -48,6 +49,23 @@ assert.equal(
   "01CONSUMER",
 );
 console.log("sign-in: ok");
+
+// organizations
+const created = await organizations({
+  action: "createOrganization",
+  name: "Acme",
+  slug: "acme",
+  products: ["product"],
+  firstAdmin: "01CONSUMER",
+});
+assert.equal(created.organization.organizationId, "01ORGANIZATION");
+assert.deepEqual(
+  created.people.map((person) => person.role),
+  ["admin"],
+);
+const again = await organizations({ action: "createOrganization", name: "Other", slug: "acme", products: [] });
+assert.equal(again.refusal, "slugTaken");
+console.log("organizations: ok");
 
 // site-tools: the library, and the bins
 mkdirSync("out", { recursive: true });

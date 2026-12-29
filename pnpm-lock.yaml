@@ -33,6 +33,22 @@ importers:
         specifier: 8.10.163
         version: 8.10.163
 
+  packages/organizations:
+    dependencies:
+      '@aws-sdk/client-dynamodb':
+        specifier: 3.1141.0
+        version: 3.1141.0
+      '@coralreefventures/sign-in':
+        specifier: ^0.14.0
+        version: link:../sign-in
+    devDependencies:
+      aws-cdk-lib:
+        specifier: 2.266.0
+        version: 2.266.0(constructs@10.8.1)
+      constructs:
+        specifier: 10.8.1
+        version: 10.8.1
+
   packages/sign-in:
     dependencies:
       '@aws-sdk/client-dynamodb':

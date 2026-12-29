@@ -2,8 +2,8 @@ packages:
   - packages/*
 
 # A package asks for a sibling at the version they are released at together, so the published manifests need no
-# rewriting; this links those ranges to the workspace copy instead of fetching the last release. (No package depends
-# on a sibling yet; the setting is here for the first one that does.)
+# rewriting; this links those ranges to the workspace copy instead of fetching the last release (organizations asks
+# for sign-in since 0.14.0).
 linkWorkspacePackages: true
 
 # A version has to be three days old before it is installed, as in the products: a compromised release is usually

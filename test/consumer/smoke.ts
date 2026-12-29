@@ -50,6 +50,18 @@ try {
     mkdirSync(packs);
     for (const name of PACKAGES) run("pnpm", ["--filter", name, "pack", "--pack-destination", packs], root);
     specs = readdirSync(packs).map((file) => join(packs, file));
+    // A package that asks for a sibling (organizations asks for sign-in) would look for it on the registry, where a
+    // version not yet released is not; each family package is its own tarball instead.
+    settings.push("overrides:");
+    for (const name of PACKAGES) {
+      const file = `/${name.replace("@", "").replace("/", "-")}-`;
+      // The version follows the name, so `site` is never taken for `site-tools`.
+      const tarball = specs.find(
+        (spec) => spec.includes(file) && /^\d/.test(spec.slice(spec.indexOf(file) + file.length)),
+      );
+      if (!tarball) throw new Error(`${name} was not packed`);
+      settings.push(`  "${name}": "file:${tarball}"`);
+    }
   } else if (mode === "--registry" && /^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) {
     specs = PACKAGES.map((name) => `${name}@${version}`);
   } else {

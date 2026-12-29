@@ -1,10 +1,11 @@
 /**
  * Every package as a consumer imports it, bundled by the smoke test with esbuild the way Next (transpilePackages),
- * tsx, Vitest or Amplify's function bundler would: three of the four ship TypeScript source, which Node will not
+ * tsx, Vitest or Amplify's function bundler would: every package but site-tools ships TypeScript source, which Node will not
  * run from node_modules on its own. Each package is used once, and the results are exported for consumer.mjs to
  * check under plain Node.
  */
 import { createContactHandler } from "@coralreefventures/contact";
+import { createMemoryStore, createWriterHandler } from "@coralreefventures/organizations";
 import { createPreTokenHandler, resolvePerson } from "@coralreefventures/sign-in";
 import { AreaCards, AreaNav, createSite, page, Section, Status, SubNav } from "@coralreefventures/site";
 import { clientPackages } from "@coralreefventures/site/testing";
@@ -43,6 +44,9 @@ const store = {
   },
 };
 export const preToken = createPreTokenHandler({ store, newId: () => "01CONSUMER" });
+
+// organizations
+export const organizations = createWriterHandler({ store: createMemoryStore(), newId: () => "01ORGANIZATION" });
 // site-tools
 export { canonicalNext, createStaticServer, pagesFromSitemap, resolvePerson, serve };
 
