@@ -73,6 +73,16 @@ packages/
                deletion-protected) and the trigger, publishing its names under an SSM prefix, and
                olderVersionProblem, which a deploy chain asks first. Streamlane ADR 0147 is why: one person across
                the family's products.
+  organizations/ the family's organizations (0.14.0): each company's address (slug, claimed once for the family),
+               the products it uses, its people by `person_id` with their role (`admin` or `member`), and each
+               product's terms it accepted. createWriterHandler is the one writer, which products invoke with IAM and
+               which answers a refusal as data by its code (an address taken, the last admin, a non-admin's
+               acceptance); createDynamoStore keeps every rule as a condition in one transaction, and
+               createMemoryStore refuses the same for a product's tests. `./stack` is OrganizationsStack: four tables
+               (retained, deletion-protected), the writer, and an EventBridge bus that pipes carry each table's
+               changes to, which changeFrom reads back; it publishes its names under an SSM prefix and records its
+               version, as SignInStack does. Products name themselves by key; nothing here names one. Streamlane ADR
+               0167 is why: one organization across the family's products.
 tools/
   sites/       `sites`, the launcher for every site on the family's port map (2026-10-05): sites (a bash shim, so a
                symlink such as ~/.local/bin/sites finds it) runs sites.ts by type stripping; config.ts is the map, and
@@ -151,8 +161,9 @@ vitest.config.ts    one test runner for every package; playwright.config.ts is t
   for `id-token: write` and configures no credential, because an `.npmrc` with an empty `_authToken` makes the npm
   client try it, get refused, and never reach the OIDC path. It walks the packages in the `release` script's order,
   skipping each version the registry already has (checked over plain HTTPS, so a credential problem cannot read as
-  "not published"), and a test holds that the order is dependency order and complete. No package depends on a sibling
-  yet; the first one that does must come after it in that list.
+  "not published"), and a test holds that the order is dependency order and complete. Since 0.14.0 `organizations`
+  depends on `sign-in` (`^0.14.0`, for the family's id maker), so it comes after it in that list; the smoke test's
+  packed mode points each family package at its own tarball, since the registry has no version not yet released.
 
 ## Publishing, and the trap
 
@@ -248,6 +259,9 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
 - `@aws-sdk/client-ssm` and `@aws-sdk/client-lambda` 3.1141.0 (dependency, `sign-in`), 2026-12-16: the family pool's
   triggers read each product's client rules from SSM and tell a product of a sign-in with an Event invoke. Apache-2.0.
   Approved by Gary for Streamlane SL-1361.
+- `@aws-sdk/client-dynamodb` 3.1141.0 and `aws-cdk-lib` 2.266.0 and `constructs` 10.8.1 (dependency, and optional peer
+  and dev, `organizations`), 2026-12-29: the same pins as `sign-in`'s, for the family organizations' store and stack
+  (Streamlane SL-1959). No new package: the events need no SDK, since pipes carry the tables' streams to the bus.
 
 ## Status
 
@@ -396,6 +410,13 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
       product may replace (`rule`), because nothing here imports a product. The repository is required, not
       defaulted, and the release's notes name the run's own workflow. Additive; lockstep: 0.13.0. Streamlane
       switching to it is Streamlane's own item.
+- [ ] 0.14.0, 2026-12-29: `organizations`, the family's organizations (Streamlane ADR 0167, SL-1959), the first
+      package that depends on a sibling (`sign-in`). Tested against the memory store and DynamoDB's conditions,
+      smoke-tested packed, and deployed in crv-sandbox as `family-organizations-sl1959` (prefix
+      `/family/organizations/sandbox/sl1959`), where the writer refused a taken address, a member's acceptance and the
+      last admin's demotion, and each change reached the bus within about 12 seconds. **Not published**: npm has never
+      seen the package, so its first publish is by hand with the passkey and then its trusted publisher (Publishing,
+      above); the rest release from CI on `v0.14.0` after that. Additive; lockstep: 0.14.0.
 - [x] `sites`, the launcher, 2026-10-05: one dekit TUI for the seven sites on Gary's port map of that
       day (3000 Atlas, 3001 Streamlane, 3002 the CRV app, 3003 markset.org, 3004 intentset.org, 3005
       streamlane.app, 3006 driftline.app), with a preflight, `status`, `restart <name>` and `stop`. Family tooling in
