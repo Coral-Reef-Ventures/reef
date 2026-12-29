@@ -101,6 +101,16 @@ export const createMemoryStore = (): OrganizationStore & { tables: MemoryTables 
       }
       tables.terms.set(`${terms.organizationId}#${terms.product}#${terms.version}`, copy(terms));
     },
+    recordTerms: async (terms) => {
+      if (!tables.organizations.get(terms.organizationId)?.products[terms.product]) {
+        throw new OrganizationRefusal("productOff", `The organization does not use ${terms.product}`);
+      }
+      const key = `${terms.organizationId}#${terms.product}#${terms.version}`;
+      if (tables.terms.has(key)) {
+        throw new OrganizationRefusal("invalid", `${terms.product}'s terms ${terms.version} are already recorded`);
+      }
+      tables.terms.set(key, copy(terms));
+    },
     organization: async (organizationId) => {
       const organization = tables.organizations.get(organizationId);
       return organization && copy(organization);

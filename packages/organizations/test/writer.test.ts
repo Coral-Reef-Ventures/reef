@@ -18,6 +18,7 @@ const writer = () => {
 };
 
 type Create = Extract<OrganizationCommand, { action: "createOrganization" }>;
+type Import = Extract<OrganizationCommand, { action: "importOrganization" }>;
 
 const create = (slug = "acme", extra: Partial<Create> = {}): Create => ({
   action: "createOrganization",
@@ -168,6 +169,106 @@ describe("the family writer", () => {
       organization: { organizationId: "ORG1" },
     });
     expect(await handle({ action: "organization", organizationId: "NOPE" })).toEqual({ ok: true });
+  });
+
+  it("imports an organization a product already has as it stands, its dates and past acceptances kept", async () => {
+    const { handle, store } = writer();
+    const command: Import = {
+      action: "importOrganization",
+      organizationId: "01STREAMLANEORG",
+      name: "Crv",
+      slug: "crv",
+      createdAt: "2026-10-01T08:00:00.000Z",
+      products: { streamlane: "2026-10-01T08:00:00.000Z" },
+      people: [
+        { personId: "ada", role: "admin", addedAt: "2026-10-01T08:00:00.000Z" },
+        { personId: "bea", role: "member", addedAt: "2026-10-05T08:00:00.000Z" },
+      ],
+      // Accepted by someone who is no longer an admin there, which an import records as it happened.
+      terms: [
+        { product: "streamlane", version: "2026-12-19", acceptedAt: "2026-12-20T10:00:00.000Z", acceptedBy: "cy" },
+      ],
+    };
+    const answer = await handle(command);
+    expect(answer).toMatchObject({
+      ok: true,
+      organization: {
+        organizationId: "01STREAMLANEORG",
+        slug: "crv",
+        admins: 1,
+        createdAt: "2026-10-01T08:00:00.000Z",
+      },
+      terms: [{ version: "2026-12-19", acceptedAt: "2026-12-20T10:00:00.000Z", acceptedBy: "cy" }],
+    });
+    expect(
+      ("people" in answer ? answer.people : []).map(({ personId, role, addedAt }) => [personId, role, addedAt]),
+    ).toEqual([
+      ["ada", "admin", "2026-10-01T08:00:00.000Z"],
+      ["bea", "member", "2026-10-05T08:00:00.000Z"],
+    ]);
+
+    // Run again with a person added since, it adds them and leaves alone what the family holds.
+    const again = await handle({
+      ...command,
+      people: [...command.people, { personId: "dan", role: "member", addedAt: "2026-12-28T08:00:00.000Z" }],
+    });
+    expect(("people" in again ? again.people : []).map((person) => person.personId).sort()).toEqual([
+      "ada",
+      "bea",
+      "dan",
+    ]);
+    expect("terms" in again ? again.terms : []).toHaveLength(1);
+    expect((await store.organization("01STREAMLANEORG"))?.admins).toBe(1);
+  });
+
+  it("refuses an import at an address another organization holds, or at another address than its own", async () => {
+    const { handle } = writer();
+    await handle(create("crv"));
+    const command: Import = {
+      action: "importOrganization",
+      organizationId: "01STREAMLANEORG",
+      name: "Crv",
+      slug: "crv",
+      createdAt: "2026-10-01T08:00:00.000Z",
+      products: { streamlane: "2026-10-01T08:00:00.000Z" },
+      people: [],
+      terms: [],
+    };
+    expect(await handle(command)).toMatchObject({ ok: false, refusal: "slugTaken" });
+    expect(await handle({ ...command, slug: "crv-two" })).toMatchObject({ ok: true });
+    expect(await handle({ ...command, slug: "crv-three" })).toMatchObject({
+      ok: false,
+      refusal: "invalid",
+      message: "01STREAMLANEORG is already in the family at crv-two",
+    });
+  });
+
+  it("refuses an import with a bad time, a role it does not know, or terms of a product the organization does not use", async () => {
+    const { handle } = writer();
+    const command: Import = {
+      action: "importOrganization",
+      organizationId: "01STREAMLANEORG",
+      name: "Crv",
+      slug: "crv",
+      createdAt: "yesterday-ish",
+      products: { streamlane: "2026-10-01T08:00:00.000Z" },
+      people: [{ personId: "ada", role: "viewer" as "member", addedAt: "2026-10-01T08:00:00.000Z" }],
+      terms: [{ product: "driftline", version: "1", acceptedAt: "2026-10-01T08:00:00.000Z", acceptedBy: "ada" }],
+    };
+    const when = "2026-10-01T08:00:00.000Z";
+    const people = [{ personId: "ada", role: "member" as const, addedAt: when }];
+    const refusals = await Promise.all([
+      handle(command),
+      handle({ ...command, createdAt: when }),
+      handle({ ...command, createdAt: when, people }),
+      handle({ ...command, createdAt: when, people, terms: [], products: {} }),
+    ]);
+    expect(refusals.map((answer) => !answer.ok && [answer.refusal, answer.message])).toEqual([
+      ["invalid", "When it was created is missing or not a time"],
+      ["invalid", expect.stringContaining("viewer")],
+      ["invalid", "It does not use driftline"],
+      ["invalid", "An organization uses at least one product"],
+    ]);
   });
 
   it("refuses an action it does not know as invalid, and lets any other failure through", async () => {

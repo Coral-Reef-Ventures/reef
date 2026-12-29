@@ -33,6 +33,22 @@ export type OrganizationCommand =
       /** The organization's first admin, whom an operator names. */
       firstAdmin?: PersonId;
     }
+  | {
+      /**
+       * An organization a product already has, brought into the family as it stands (ADR 0167, decision 2): its id,
+       * address, products, people and accepted terms, each with when it happened. Run again, it adds what the family
+       * lacks and leaves alone what it holds, so a product's backfill can run on every deploy until it is retired.
+       */
+      action: "importOrganization";
+      organizationId: OrganizationId;
+      name: string;
+      slug: string;
+      createdAt: string;
+      /** Each product it uses, by key, with when it was turned on. */
+      products: Record<string, string>;
+      people: { personId: PersonId; role: OrganizationRole; addedAt: string }[];
+      terms: { product: string; version: string; acceptedAt: string; acceptedBy: PersonId }[];
+    }
   | { action: "turnOnProduct"; organizationId: OrganizationId; product: string }
   | { action: "addPerson"; organizationId: OrganizationId; personId: PersonId; role: OrganizationRole }
   | { action: "changeRole"; organizationId: OrganizationId; personId: PersonId; role: OrganizationRole }
@@ -98,6 +114,68 @@ const createOrganization = async (command: Of<"createOrganization">, { store, at
   return full(organizationId);
 };
 
+const timeProblem = (time: unknown, what: string) =>
+  typeof time === "string" && !Number.isNaN(Date.parse(time)) ? undefined : `${what} is missing or not a time`;
+
+const importProblems = (command: Of<"importOrganization">) => {
+  const products = Object.entries(command.products ?? {});
+  return [
+    idProblem(command.organizationId, "The organization's id"),
+    nameProblem(command.name ?? ""),
+    slugProblem(command.slug ?? ""),
+    timeProblem(command.createdAt, "When it was created"),
+    products.length === 0 ? "An organization uses at least one product" : undefined,
+    ...products.flatMap(([product, on]) => [productProblem(product), timeProblem(on, `When ${product} was turned on`)]),
+    ...(command.people ?? []).flatMap((person) => [
+      idProblem(person.personId, "A person"),
+      roleProblem(person.role),
+      timeProblem(person.addedAt, `When ${person.personId} was added`),
+    ]),
+    ...(command.terms ?? []).flatMap((terms) => [
+      Object.hasOwn(command.products ?? {}, terms.product) ? undefined : `It does not use ${terms.product}`,
+      versionProblem(terms.version ?? ""),
+      timeProblem(terms.acceptedAt, `When ${terms.product}'s terms were accepted`),
+      idProblem(terms.acceptedBy, "Whoever accepted them"),
+    ]),
+  ];
+};
+
+const importOrganization = async (command: Of<"importOrganization">, { store, full }: Context) => {
+  refuseIf(...importProblems(command));
+  const organizationId = command.organizationId;
+  const held = await store.organization(organizationId);
+  if (!held) {
+    await store.create({
+      organizationId,
+      name: command.name.trim(),
+      slug: command.slug,
+      products: { ...command.products },
+      admins: 0,
+      createdAt: command.createdAt,
+    });
+  } else if (held.slug !== command.slug) {
+    throw new OrganizationRefusal("invalid", `${organizationId} is already in the family at ${held.slug}`);
+  }
+  for (const [product, on] of Object.entries(command.products)) {
+    if (!held?.products[product]) {
+      await store.turnOnProduct(organizationId, product, on);
+    }
+  }
+  const people = new Set((await store.peopleOf(organizationId)).map((person) => person.personId));
+  for (const person of command.people ?? []) {
+    if (!people.has(person.personId)) {
+      await store.addPerson({ organizationId, ...person });
+    }
+  }
+  const terms = new Set((await store.termsOf(organizationId)).map((kept) => `${kept.product}#${kept.version}`));
+  for (const accepted of command.terms ?? []) {
+    if (!terms.has(`${accepted.product}#${accepted.version}`)) {
+      await store.recordTerms({ organizationId, ...accepted });
+    }
+  }
+  return full(organizationId);
+};
+
 const changeRole = async (command: Of<"changeRole">, { store, full }: Context) => {
   refuseIf(...orgAndPerson(command), roleProblem(command.role));
   await full(command.organizationId);
@@ -126,6 +204,7 @@ const actions: {
   [A in OrganizationCommand["action"]]: (command: Of<A>, context: Context) => Promise<OrganizationAnswer>;
 } = {
   createOrganization,
+  importOrganization,
   turnOnProduct: async (command, { store, at, full }) => {
     refuseIf(idProblem(command.organizationId, "The organization"), productProblem(command.product ?? ""));
     await store.turnOnProduct(command.organizationId, command.product, at);

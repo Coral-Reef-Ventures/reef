@@ -138,4 +138,28 @@ describe("createDynamoStore", () => {
     expect(sent[0]?.input).toMatchObject({ IndexName: "byPerson" });
     expect(sent[0]?.input).not.toHaveProperty("ConsistentRead");
   });
+  it("records an imported acceptance once, as it happened, checking only that the product is on", async () => {
+    const { client, sent } = fakeClient(() => ({}));
+    const terms = {
+      organizationId: "ORG1",
+      product: "streamlane",
+      version: "2026-12-19",
+      acceptedAt: "t",
+      acceptedBy: "cy",
+    };
+    await createDynamoStore({ client, ...tables }).recordTerms(terms);
+    const [product, row] = itemsOf(sent);
+    expect(product?.ConditionCheck).toMatchObject({ TableName: "Organizations" });
+    expect(row?.Put).toMatchObject({
+      TableName: "Terms",
+      Item: { termsKey: { S: "streamlane#2026-12-19" }, acceptedBy: { S: "cy" } },
+      ConditionExpression: "attribute_not_exists(#t)",
+    });
+    expect(itemsOf(sent)).toHaveLength(2);
+
+    const refusing = fakeClient(() => Promise.reject(cancelled(false, true)));
+    await expect(createDynamoStore({ client: refusing.client, ...tables }).recordTerms(terms)).rejects.toMatchObject({
+      code: "invalid",
+    });
+  });
 });
