@@ -73,7 +73,7 @@ packages/
                deletion-protected) and the trigger, publishing its names under an SSM prefix, and
                olderVersionProblem, which a deploy chain asks first. Streamlane ADR 0147 is why: one person across
                the family's products.
-  organizations/ the family's organizations (0.14.0): each company's address (slug, claimed once for the family),
+  organizations/ the family's organizations (0.14.0; `importOrganization` 0.15.0): each company's address (slug, claimed once for the family),
                the products it uses, its people by `person_id` with their role (`admin` or `member`), and each
                product's terms it accepted. createWriterHandler is the one writer, which products invoke with IAM and
                which answers a refusal as data by its code (an address taken, the last admin, a non-admin's
@@ -162,7 +162,7 @@ vitest.config.ts    one test runner for every package; playwright.config.ts is t
   client try it, get refused, and never reach the OIDC path. It walks the packages in the `release` script's order,
   skipping each version the registry already has (checked over plain HTTPS, so a credential problem cannot read as
   "not published"), and a test holds that the order is dependency order and complete. Since 0.14.0 `organizations`
-  depends on `sign-in` (`^0.14.0`, for the family's id maker), so it comes after it in that list; the smoke test's
+  depends on `sign-in` (`^<version>`, for the family's id maker), so it comes after it in that list; the smoke test's
   packed mode points each family package at its own tarball, since the registry has no version not yet released.
 
 ## Publishing, and the trap
@@ -410,13 +410,21 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
       product may replace (`rule`), because nothing here imports a product. The repository is required, not
       defaulted, and the release's notes name the run's own workflow. Additive; lockstep: 0.13.0. Streamlane
       switching to it is Streamlane's own item.
-- [ ] 0.14.0, 2026-12-29: `organizations`, the family's organizations (Streamlane ADR 0167, SL-1959), the first
+- [ ] 0.15.0, 2026-12-29: `organizations`' `importOrganization`, which brings in an organization a product already
+      has as it stands, each date and past acceptance kept, for Streamlane's backfill (SL-1960; ADR 0167, decisions 2
+      and 5). `acceptTerms` could not: it stamps the time of the call and refuses anyone not an admin now, which would
+      rewrite when, and drop by whom, an organization accepted Streamlane's terms. Idempotent, so the backfill runs on
+      every deploy until retired. Additive; lockstep: 0.15.0. CI publishes it all, `organizations` through its trusted
+      publisher, whose first publish this is.
+- [x] 0.14.0, 2026-12-29: `organizations`, the family's organizations (Streamlane ADR 0167, SL-1959), the first
       package that depends on a sibling (`sign-in`). Tested against the memory store and DynamoDB's conditions,
       smoke-tested packed, and deployed in crv-sandbox as `family-organizations-sl1959` (prefix
       `/family/organizations/sandbox/sl1959`), where the writer refused a taken address, a member's acceptance and the
       last admin's demotion, and each change reached the bus within about 12 seconds. **Not published**: npm has never
       seen the package, so its first publish is by hand with the passkey and then its trusted publisher (Publishing,
-      above); the rest release from CI on `v0.14.0` after that. Additive; lockstep: 0.14.0.
+      above); the rest release from CI on `v0.14.0` after that. Additive; lockstep: 0.14.0. Released the same day:
+      Gary's hand publish was staged by npm (a `0.0.0-stage` placeholder holding `latest` until 0.14.0 was approved),
+      and CI published the other five.
 - [x] `sites`, the launcher, 2026-10-05: one dekit TUI for the seven sites on Gary's port map of that
       day (3000 Atlas, 3001 Streamlane, 3002 the CRV app, 3003 markset.org, 3004 intentset.org, 3005
       streamlane.app, 3006 driftline.app), with a preflight, `status`, `restart <name>` and `stop`. Family tooling in

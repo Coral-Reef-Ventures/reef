@@ -39,7 +39,7 @@ importers:
         specifier: 3.1141.0
         version: 3.1141.0
       '@coralreefventures/sign-in':
-        specifier: ^0.14.0
+        specifier: ^0.15.0
         version: link:../sign-in
     devDependencies:
       aws-cdk-lib:

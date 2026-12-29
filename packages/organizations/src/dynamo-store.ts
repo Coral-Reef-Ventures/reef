@@ -50,6 +50,11 @@ export type OrganizationStore = {
   changeRole: (organizationId: OrganizationId, personId: PersonId, role: OrganizationRole) => Promise<void>;
   removePerson: (organizationId: OrganizationId, personId: PersonId) => Promise<void>;
   acceptTerms: (terms: OrganizationTerms) => Promise<void>;
+  /**
+   * Records an acceptance as it happened, for an import (ADR 0167, decision 5): kept once, never rewritten, and with no
+   * check that whoever accepted is an admin now, since they were when they accepted.
+   */
+  recordTerms: (terms: OrganizationTerms) => Promise<void>;
   organization: (organizationId: OrganizationId) => Promise<Organization | undefined>;
   organizationBySlug: (slug: string) => Promise<Organization | undefined>;
   person: (organizationId: OrganizationId, personId: PersonId) => Promise<OrganizationPerson | undefined>;
@@ -328,6 +333,33 @@ export const createDynamoStore = ({
           refusal: ["notAnAdmin", "Only an organization's admin accepts a product's terms for it"],
         },
         { item: { Put: { TableName: termsTable, Item: termsItem(terms) } } },
+      ]);
+    },
+
+    recordTerms: async (terms) => {
+      await transact([
+        {
+          item: {
+            ConditionCheck: {
+              TableName: organizationsTable,
+              Key: organizationKey(terms.organizationId),
+              ConditionExpression: "attribute_exists(products.#p)",
+              ExpressionAttributeNames: { "#p": terms.product },
+            },
+          },
+          refusal: ["productOff", `The organization does not use ${terms.product}`],
+        },
+        {
+          item: {
+            Put: {
+              TableName: termsTable,
+              Item: termsItem(terms),
+              ConditionExpression: "attribute_not_exists(#t)",
+              ExpressionAttributeNames: { "#t": tableKeys.terms },
+            },
+          },
+          refusal: ["invalid", `${terms.product}'s terms ${terms.version} are already recorded`],
+        },
       ]);
     },
 

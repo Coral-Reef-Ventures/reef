@@ -53,6 +53,20 @@ keeps at least one admin), `notAnAdmin` (only an admin accepts terms), `productO
 organization keeps its id: pass `organizationId`. Each product refuses its own name and the addresses it keeps for
 itself before it asks; `slugProblem` refuses the rest.
 
+An organization a product already has comes in whole with `importOrganization` (since 0.15.0), for the product's
+one-off backfill: its id, address, products, people and accepted terms, each with when it happened.
+
+```ts
+{ action: "importOrganization", organizationId, name, slug, createdAt,
+  products: { streamlane: "<when it was turned on>" },
+  people: [{ personId, role: "admin", addedAt }],
+  terms: [{ product: "streamlane", version: "2026-12-19", acceptedAt, acceptedBy }] }
+```
+
+Each acceptance is recorded as it happened, whoever made it and whatever their role now. Run again, it adds the people,
+products and acceptances the family lacks and leaves alone what it holds, so the backfill can run on every deploy until
+it is retired; an organization already in the family at another address is refused.
+
 ## Keeping a copy
 
 A product adds a rule on the bus (`<prefix>/event-bus-name`) for `source: ["family.organizations"]` and sends it to a
