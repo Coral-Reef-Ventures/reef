@@ -116,9 +116,13 @@ export class OrganizationsStack extends Stack {
     this.bus = new EventBus(this, "Bus");
     const pipeRole = new Role(this, "PipeRole", { assumedBy: new ServicePrincipal("pipes.amazonaws.com") });
     this.bus.grantPutEventsTo(pipeRole);
-    const pipe = (id: string, table: TableV2, detailType: string) => {
+    // Every grant first, and each pipe after the role and its policy: a pipe checks at creation that its role can read
+    // the stream, so a pipe created before the policy fails and rolls the stack back (found deploying Streamlane's).
+    for (const table of [this.organizations, this.people, this.terms]) {
       table.grantStreamRead(pipeRole);
-      return new CfnPipe(this, id, {
+    }
+    const pipe = (id: string, table: TableV2, detailType: string) => {
+      const created = new CfnPipe(this, id, {
         roleArn: pipeRole.roleArn,
         source: table.tableStreamArn ?? "",
         sourceParameters: {
@@ -127,6 +131,8 @@ export class OrganizationsStack extends Stack {
         target: this.bus.eventBusArn,
         targetParameters: { eventBridgeEventBusParameters: { source: eventSource, detailType } },
       });
+      created.node.addDependency(pipeRole);
+      return created;
     };
     pipe("OrganizationEvents", this.organizations, detailTypes.organization);
     pipe("PersonEvents", this.people, detailTypes.person);

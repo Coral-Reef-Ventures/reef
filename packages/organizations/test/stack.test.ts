@@ -57,6 +57,19 @@ describe("OrganizationsStack", () => {
     template.resourceCountIs("AWS::Events::EventBus", 1);
   });
 
+  it("creates each pipe only once its role may read every stream, which a pipe checks when it is created", () => {
+    const [policy] = Object.entries(template.findResources("AWS::IAM::Policy")).filter(([id]) =>
+      id.startsWith("PipeRoleDefaultPolicy"),
+    );
+    expect(policy).toBeDefined();
+    const streams = JSON.stringify(policy?.[1].Properties.PolicyDocument);
+    expect(streams.match(/dynamodb:GetRecords/g)).toHaveLength(3);
+    expect(streams.match(/StreamArn/g)?.length).toBeGreaterThanOrEqual(3);
+    for (const pipe of Object.values(template.findResources("AWS::Pipes::Pipe"))) {
+      expect(pipe.DependsOn).toContain(policy?.[0]);
+    }
+  });
+
   it("publishes its names and its version under the prefix", () => {
     for (const name of [
       "organizations-table",

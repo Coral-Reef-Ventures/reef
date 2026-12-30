@@ -410,12 +410,16 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
       product may replace (`rule`), because nothing here imports a product. The repository is required, not
       defaulted, and the release's notes name the run's own workflow. Additive; lockstep: 0.13.0. Streamlane
       switching to it is Streamlane's own item.
-- [ ] 0.15.0, 2026-12-29: `organizations`' `importOrganization`, which brings in an organization a product already
+- [ ] 0.15.1, 2026-12-30: `organizations`' pipes are created only after their role's policy, since a pipe checks
+      at creation that its role can read its stream: deploying Streamlane's (SL-1960) failed that check and rolled the
+      stack back, leaving its four tables, retained and empty. 0.14.0's proof deploy had passed by timing. A test holds
+      each pipe to depend on the policy, and a fresh create in crv-sandbox passed. A fix; lockstep: 0.15.1.
+- [x] 0.15.0, 2026-12-29: `organizations`' `importOrganization`, which brings in an organization a product already
       has as it stands, each date and past acceptance kept, for Streamlane's backfill (SL-1960; ADR 0167, decisions 2
       and 5). `acceptTerms` could not: it stamps the time of the call and refuses anyone not an admin now, which would
       rewrite when, and drop by whom, an organization accepted Streamlane's terms. Idempotent, so the backfill runs on
-      every deploy until retired. Additive; lockstep: 0.15.0. CI publishes it all, `organizations` through its trusted
-      publisher, whose first publish this is.
+      every deploy until retired. Additive; lockstep: 0.15.0. CI published it all, `organizations` through its trusted
+      publisher, whose first publish this was.
 - [x] 0.14.0, 2026-12-29: `organizations`, the family's organizations (Streamlane ADR 0167, SL-1959), the first
       package that depends on a sibling (`sign-in`). Tested against the memory store and DynamoDB's conditions,
       smoke-tested packed, and deployed in crv-sandbox as `family-organizations-sl1959` (prefix

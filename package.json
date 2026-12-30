@@ -1,7 +1,7 @@
 {
   "name": "reef",
   "private": true,
-  "version": "0.15.0",
+  "version": "0.15.1",
   "type": "module",
   "description": "Shared packages for the Coral Reef family: the public-site shell, its tools, the Mantine theme builder, the contact-form handler, the family's sign-in and its organizations.",
   "packageManager": "pnpm@11.24.0",
