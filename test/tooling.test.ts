@@ -287,7 +287,7 @@ describe("the family loop", () => {
   const parts = [
     { part: "Intent written down", product: "Intentset", label: "Open source · Early release" },
     { part: "Carried to production on evidence", product: "Streamlane", label: "Product · In development" },
-    { part: "Proven in use", product: "Driftline", label: "Product · In planning" },
+    { part: "Proven in use", product: "Driftline", label: "Product · In development" },
   ];
   const family = async () => (await readFile(join(root, "docs", "family.md"), "utf8")).replace(/\s+/g, " ");
 

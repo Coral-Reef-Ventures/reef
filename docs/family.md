@@ -14,7 +14,7 @@ from "Status labels and voice" in [`conventions.md`](conventions.md); this file 
 
 1. **Intent written down** · Intentset · `Open source · Early release`
 2. **Carried to production on evidence** · Streamlane · `Product · In development`
-3. **Proven in use** · Driftline · `Product · In planning`
+3. **Proven in use** · Driftline · `Product · In development`
 
 One arrow returns from the third part to the first: what use shows comes back as new intent.
 
@@ -38,7 +38,7 @@ Their names, their family labels and their part of the loop. No screens, no plan
 no price and no roadmap detail. These limits were first set for intentset.org (decision 17 of 2026-11-25, and its
 adoption-log rule of 2026-10-06); intentset.org has since dropped the products altogether, and the limits stay for the
 two product sites. The independence sentence is the same on both: "None of the three needs the others." Not "each can
-be adopted", since Driftline is in planning.
+be adopted", since Driftline is in development.
 
 ## The words
 
