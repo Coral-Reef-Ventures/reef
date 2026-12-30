@@ -1,5 +1,6 @@
 import {
   type AttributeValue,
+  DeleteItemCommand,
   type DynamoDBClient,
   GetItemCommand,
   QueryCommand,
@@ -46,6 +47,13 @@ export type OrganizationTables = {
 export type OrganizationStore = {
   create: (organization: Organization, firstAdmin?: OrganizationPerson) => Promise<void>;
   turnOnProduct: (organizationId: OrganizationId, product: string, at: string) => Promise<void>;
+  /** Takes a product off an organization; refuses one it does not use. */
+  turnOffProduct: (organizationId: OrganizationId, product: string) => Promise<void>;
+  /**
+   * Removes an organization that uses no product any more, its address released, then its people and terms. Refused
+   * while it uses one, so a product removing its own use never takes an organization another product still uses.
+   */
+  removeOrganization: (organizationId: OrganizationId) => Promise<void>;
   addPerson: (person: OrganizationPerson) => Promise<void>;
   changeRole: (organizationId: OrganizationId, personId: PersonId, role: OrganizationRole) => Promise<void>;
   removePerson: (organizationId: OrganizationId, personId: PersonId) => Promise<void>;
@@ -236,6 +244,70 @@ export const createDynamoStore = ({
           refusal: noOrganization(organizationId),
         },
       ]);
+    },
+
+    turnOffProduct: async (organizationId, product) => {
+      await transact([
+        {
+          item: {
+            Update: {
+              TableName: organizationsTable,
+              Key: organizationKey(organizationId),
+              UpdateExpression: "REMOVE products.#p",
+              ConditionExpression: "attribute_exists(products.#p)",
+              ExpressionAttributeNames: { "#p": product },
+            },
+          },
+          refusal: ["productOff", `The organization does not use ${product}`],
+        },
+      ]);
+    },
+
+    removeOrganization: async (organizationId) => {
+      const organization = await store.organization(organizationId);
+      if (!organization) {
+        throw new OrganizationRefusal(...noOrganization(organizationId));
+      }
+      await transact([
+        {
+          item: {
+            Delete: {
+              TableName: organizationsTable,
+              Key: organizationKey(organizationId),
+              ConditionExpression: "size(products) = :none",
+              ExpressionAttributeValues: { ":none": { N: "0" } },
+            },
+          },
+          refusal: ["invalid", `${organizationId} still uses a product`],
+        },
+        {
+          item: {
+            Delete: {
+              TableName: slugsTable,
+              Key: { [tableKeys.slug]: s(organization.slug) },
+              ConditionExpression: "#o = :o",
+              ExpressionAttributeNames: { "#o": tableKeys.organization },
+              ExpressionAttributeValues: { ":o": s(organizationId) },
+            },
+          },
+        },
+      ]);
+      for (const person of await store.peopleOf(organizationId)) {
+        await client.send(
+          new DeleteItemCommand({ TableName: peopleTable, Key: personKey(organizationId, person.personId) }),
+        );
+      }
+      for (const terms of await store.termsOf(organizationId)) {
+        await client.send(
+          new DeleteItemCommand({
+            TableName: termsTable,
+            Key: {
+              [tableKeys.organization]: s(organizationId),
+              [tableKeys.terms]: s(termsKeyOf(terms.product, terms.version)),
+            },
+          }),
+        );
+      }
     },
 
     addPerson: async (person) => {

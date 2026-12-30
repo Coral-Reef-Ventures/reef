@@ -162,4 +162,42 @@ describe("createDynamoStore", () => {
       code: "invalid",
     });
   });
+  it("removes an organization only once it uses no product, releasing its own address, then its people and terms", async () => {
+    const { client, sent } = fakeClient((command) => {
+      if (command.name === "GetItemCommand") {
+        return {
+          Item: {
+            organizationId: { S: "ORG1" },
+            name: { S: "Acme" },
+            slug: { S: "acme" },
+            products: { M: {} },
+            admins: { N: "1" },
+            createdAt: { S: "t" },
+          },
+        };
+      }
+      if (command.name === "QueryCommand") {
+        return command.input.TableName === "People"
+          ? {
+              Items: [
+                { organizationId: { S: "ORG1" }, personId: { S: "ada" }, role: { S: "admin" }, addedAt: { S: "t" } },
+              ],
+            }
+          : { Items: [] };
+      }
+      return {};
+    });
+    await createDynamoStore({ client, ...tables }).removeOrganization("ORG1");
+    const transaction = sent.find((command) => command.name === "TransactWriteItemsCommand");
+    const [row, slug] = (transaction?.input.TransactItems ?? []) as Record<string, Record<string, unknown>>[];
+    expect(row?.Delete).toMatchObject({ TableName: "Organizations", ConditionExpression: "size(products) = :none" });
+    expect(slug?.Delete).toMatchObject({
+      TableName: "Slugs",
+      Key: { slug: { S: "acme" } },
+      ConditionExpression: "#o = :o",
+    });
+    expect(
+      sent.filter((command) => command.name === "DeleteItemCommand").map((command) => command.input.TableName),
+    ).toEqual(["People"]);
+  });
 });

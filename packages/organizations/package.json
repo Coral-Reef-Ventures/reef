@@ -1,6 +1,6 @@
 {
   "name": "@coralreefventures/organizations",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "description": "A family of products' organizations: each company's address, the products it uses, its people with their role, and the terms it accepted, in one place every product keeps a copy of.",
   "license": "MIT",
   "type": "module",
@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "3.1141.0",
-    "@coralreefventures/sign-in": "^0.15.1"
+    "@coralreefventures/sign-in": "^0.16.0"
   },
   "devDependencies": {
     "aws-cdk-lib": "2.266.0",

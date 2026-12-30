@@ -50,6 +50,11 @@ export type OrganizationCommand =
       terms: { product: string; version: string; acceptedAt: string; acceptedBy: PersonId }[];
     }
   | { action: "turnOnProduct"; organizationId: OrganizationId; product: string }
+  /**
+   * A product stops using the organization, or undoes one it just created: the product comes off, and an organization
+   * left using none is removed with its address, people and terms. It answers `{ ok: true }` alone once it is gone.
+   */
+  | { action: "removeProduct"; organizationId: OrganizationId; product: string }
   | { action: "addPerson"; organizationId: OrganizationId; personId: PersonId; role: OrganizationRole }
   | { action: "changeRole"; organizationId: OrganizationId; personId: PersonId; role: OrganizationRole }
   | { action: "removePerson"; organizationId: OrganizationId; personId: PersonId }
@@ -205,6 +210,17 @@ const actions: {
 } = {
   createOrganization,
   importOrganization,
+  removeProduct: async (command, { store, full }) => {
+    refuseIf(idProblem(command.organizationId, "The organization"), productProblem(command.product ?? ""));
+    await full(command.organizationId);
+    await store.turnOffProduct(command.organizationId, command.product);
+    const left = await store.organization(command.organizationId);
+    if (left && Object.keys(left.products).length === 0) {
+      await store.removeOrganization(command.organizationId);
+      return { ok: true as const };
+    }
+    return full(command.organizationId);
+  },
   turnOnProduct: async (command, { store, at, full }) => {
     refuseIf(idProblem(command.organizationId, "The organization"), productProblem(command.product ?? ""));
     await store.turnOnProduct(command.organizationId, command.product, at);
