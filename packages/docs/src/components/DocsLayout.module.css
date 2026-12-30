@@ -1,0 +1,297 @@
+.layout {
+  /* The site's header where it sticks, which a screen too short lets go of, and where the columns stop, 24 px under. */
+  --docs-header: 0px;
+  --docs-sticky-top: calc(var(--docs-header) + 24px);
+
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 200px;
+  grid-template-areas: "tree content outline";
+  gap: 48px;
+  align-items: start;
+  max-width: var(--site-max-width);
+  margin-inline: auto;
+  padding: 48px var(--site-gutter) 72px;
+  box-sizing: border-box;
+
+  &[data-sticky-header] {
+    --docs-header: 65px;
+
+    @media (max-height: 30em) {
+      --docs-header: 0px;
+    }
+  }
+
+  @media (max-width: 75em) {
+    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-areas: "tree content";
+  }
+
+  @media (max-width: 62em) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "fold" "content";
+    gap: 24px;
+    padding-top: 24px;
+  }
+}
+
+.tree {
+  grid-area: tree;
+  align-self: stretch;
+
+  /* The search box (40 px) and the 16 px under it hold their place, and the tree scrolls on its own below them. */
+  & .treeNav {
+    position: sticky;
+    top: calc(var(--docs-sticky-top) + 56px);
+    max-height: calc(100vh - var(--docs-sticky-top) - 80px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* While there is something in the box, its results take the tree's place. */
+  & .treeSearch:has([aria-live]) + .treeNav {
+    display: none;
+  }
+
+  @media (max-width: 62em) {
+    display: none;
+  }
+}
+
+/*
+ * The box sticks apart from the tree, so where the footer pushes a tall tree up on a short page, the tree goes under the
+ * box rather than taking it along; the padding covers the gap between the header and the box.
+ */
+.treeSearch {
+  position: sticky;
+  top: var(--docs-header);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - var(--docs-header) - 24px);
+  margin-top: -24px;
+  padding-top: 24px;
+  box-sizing: border-box;
+  background: var(--site-bg);
+}
+
+.fold {
+  display: none;
+  grid-area: fold;
+
+  @media (max-width: 62em) {
+    display: block;
+  }
+}
+
+.treeFold {
+  border: 1px solid var(--site-border);
+  border-radius: var(--mantine-radius-md);
+  padding: 4px 12px;
+
+  &[open] {
+    padding-bottom: 12px;
+  }
+}
+
+.treeSummary {
+  padding: 8px 0;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.treeHome {
+  display: block;
+  margin-bottom: 8px;
+  padding: 4px 8px;
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 700;
+  color: var(--site-text);
+  text-decoration: none;
+
+  &[aria-current="page"] {
+    background: var(--mantine-primary-color-0);
+  }
+}
+
+.treeArea {
+  margin-top: 16px;
+}
+
+.treeAreaTitle {
+  margin: 0 0 4px;
+  padding: 0 8px;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+  color: var(--site-text);
+}
+
+.treeItem {
+  position: relative;
+}
+
+.treeList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & .treeList {
+    margin: 2px 0 6px 12px;
+    padding-left: 8px;
+    border-left: 1px solid var(--site-border);
+  }
+}
+
+.treeLink {
+  display: block;
+  padding: 5px 8px;
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.4;
+  color: var(--site-muted);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--site-text);
+    background: var(--mantine-primary-color-0);
+  }
+
+  &[aria-current="page"] {
+    color: var(--site-text);
+    background: var(--mantine-primary-color-0);
+    font-weight: 700;
+  }
+
+  &[data-section] {
+    color: var(--site-text);
+  }
+}
+
+/* A section's arrow, at the end of its link's line: the link opens the section's page, the arrow only its list. */
+.treeItem:has(> details) > .treeLink {
+  padding-right: 36px;
+}
+
+.treeArrow {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--site-muted);
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &:hover {
+    color: var(--site-text);
+    background: var(--mantine-primary-color-0);
+  }
+}
+
+.treeGroup > .treeList {
+  margin-top: 0;
+}
+
+/* The arrow a fold's summary ends with: right while it is closed, down while it is open. */
+.treeArrow::after,
+.treeGroupTitle::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentcolor;
+  border-bottom: 1.5px solid currentcolor;
+  transform: rotate(-45deg);
+}
+
+details[open] > .treeArrow::after,
+details[open] > .treeGroupTitle::after {
+  transform: rotate(45deg);
+}
+
+.treeGroupTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 12px 5px 8px;
+  list-style: none;
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.4;
+  color: var(--site-muted);
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &:hover {
+    color: var(--site-text);
+    background: var(--mantine-primary-color-0);
+  }
+
+  &[data-section] {
+    color: var(--site-text);
+    font-weight: 600;
+  }
+}
+
+.outline {
+  grid-area: outline;
+  position: sticky;
+  top: var(--docs-sticky-top);
+  max-height: calc(100vh - var(--docs-sticky-top) - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  @media (max-width: 75em) {
+    display: none;
+  }
+}
+
+.outlineTitle {
+  margin: 0 0 8px;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+  color: var(--site-muted);
+}
+
+.outlineList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.4;
+
+  & li {
+    padding: 3px 0;
+  }
+
+  & li[data-depth="3"] {
+    padding-left: 12px;
+  }
+
+  & a {
+    color: var(--site-muted);
+    text-decoration: none;
+  }
+
+  & a:hover {
+    color: var(--site-text);
+  }
+}
+
+.content {
+  grid-area: content;
+  min-width: 0;
+}

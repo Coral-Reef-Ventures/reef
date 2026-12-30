@@ -15,6 +15,8 @@ import {
   canonicalNext,
   contact,
   css,
+  docsHtml,
+  found,
   html,
   knowsMantine,
   organizations,
@@ -200,3 +202,9 @@ assert.equal(title, "Product");
 assert.ok(existsSync(fileURLToPath(baseCss)), "base.css is reachable through the package's exports");
 assert.equal(knowsMantine, true);
 console.log("site: ok");
+
+// docs
+assert.match(docsHtml, /<h2 id="keys">Keys<\/h2>/);
+assert.match(docsHtml, /href="\/docs\/setup\/"/);
+assert.equal(found[0]?.passage.id, "/docs/#keys");
+console.log("docs: ok");

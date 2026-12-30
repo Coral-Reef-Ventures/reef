@@ -5,6 +5,9 @@
  * check under plain Node.
  */
 import { createContactHandler } from "@coralreefventures/contact";
+import { createDocs } from "@coralreefventures/docs";
+import { DocsLayout } from "@coralreefventures/docs/components";
+import { indexPassages, searchPassages } from "@coralreefventures/docs/search";
 import { createMemoryStore, createWriterHandler } from "@coralreefventures/organizations";
 import { createPreTokenHandler, resolvePerson } from "@coralreefventures/sign-in";
 import { AreaCards, AreaNav, createSite, page, Section, Status, SubNav } from "@coralreefventures/site";
@@ -84,3 +87,13 @@ export const html = renderToStaticMarkup(
 export const title = site.pageMetadata({ title: "Product", description: "d", path: "/product/" }).title;
 export const baseCss = import.meta.resolve("@coralreefventures/site/base.css");
 export const knowsMantine = clientPackages.some((pattern) => pattern.test("@mantine/core"));
+
+// docs
+const docs = createDocs({ name: "Consumer", url: "https://consumer.example", root: "docs", areas: ["Start"] });
+const docPage = docs.renderDoc("index.md", "# Docs\n\n## Keys\n\nA key, in [setup](setup.md).\n");
+export const docsHtml = renderToStaticMarkup(<DocsLayout page={docPage} tree={docs.navTree([])} name="Consumer" />);
+export const found = searchPassages(
+  indexPassages([{ id: "/docs/#keys", document: "/docs/", title: "Docs", heading: "Keys", text: "A key." }]),
+  "keys",
+  { limit: 1 },
+);
