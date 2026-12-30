@@ -271,12 +271,13 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
 
 ## Status
 
-- [ ] 0.17.0, 2026-12-29: `docs`, a site's docs section, lifted from Streamlane's `apps/site` for Driftline's to share
+- [x] 0.17.0, 2026-12-29: `docs`, a site's docs section, lifted from Streamlane's `apps/site` for Driftline's to share
       (DL-124): Markset files rendered at build, the page tree and outline, the search box and its ranking (a copy of
       the BM25 in Streamlane's `packages/core`, now MIT; Gary approved the move on 2026-12-29), Markdown twins and
       `llms.txt`. What was Streamlane's own comes in as data (`DocsConfig`): its help section, its diagrams, its name.
-      **Not published**: npm has never seen the package, so its first publish is by hand with the passkey and then its
-      trusted publisher (Publishing, above); the rest release from CI on `v0.17.0` after that. Additive; lockstep.
+      Published 2026-12-30: `docs` by hand with the passkey, the other six from CI on `v0.17.0`. For minutes after a
+      first publish the registry's install metadata still answers 404 while its full record is live; wait for it before
+      installing. Used by both products' sites (Streamlane SL-1991, Driftline DL-124). Additive; lockstep.
 - [x] 0.1.0 built, 2026-10-04: the four packages, their tests (the theme fixture test proves both products' theme.css
       byte for byte; the site package renders every component through react-dom/server and walks its own source
       for client components), the smoke test, CI and release workflows. **Not published**: the npm organization does
