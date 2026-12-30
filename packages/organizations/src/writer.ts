@@ -25,7 +25,7 @@ import {
 export type OrganizationCommand =
   | {
       action: "createOrganization";
-      /** An id the organization already has in a product (ADR 0167, decision 2); a new one gets a ULID. */
+      /** An id the organization already has in a product (ADR 0168, decision 2); a new one gets a ULID. */
       organizationId?: OrganizationId;
       name: string;
       slug: string;
@@ -35,7 +35,7 @@ export type OrganizationCommand =
     }
   | {
       /**
-       * An organization a product already has, brought into the family as it stands (ADR 0167, decision 2): its id,
+       * An organization a product already has, brought into the family as it stands (ADR 0168, decision 2): its id,
        * address, products, people and accepted terms, each with when it happened. Run again, it adds what the family
        * lacks and leaves alone what it holds, so a product's backfill can run on every deploy until it is retired.
        */

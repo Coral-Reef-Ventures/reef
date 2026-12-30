@@ -86,7 +86,7 @@ packages/
                (retained, deletion-protected), the writer, and an EventBridge bus that pipes carry each table's
                changes to, which changeFrom reads back; it publishes its names under an SSM prefix and records its
                version, as SignInStack does. Products name themselves by key; nothing here names one. Streamlane ADR
-               0167 is why: one organization across the family's products.
+               0168 is why: one organization across the family's products.
 tools/
   sites/       `sites`, the launcher for every site on the family's port map (2026-10-05): sites (a bash shim, so a
                symlink such as ~/.local/bin/sites finds it) runs sites.ts by type stripping; config.ts is the map, and
@@ -432,12 +432,12 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
       stack back, leaving its four tables, retained and empty. 0.14.0's proof deploy had passed by timing. A test holds
       each pipe to depend on the policy, and a fresh create in crv-sandbox passed. A fix; lockstep: 0.15.1.
 - [x] 0.15.0, 2026-12-29: `organizations`' `importOrganization`, which brings in an organization a product already
-      has as it stands, each date and past acceptance kept, for Streamlane's backfill (SL-1960; ADR 0167, decisions 2
+      has as it stands, each date and past acceptance kept, for Streamlane's backfill (SL-1960; ADR 0168, decisions 2
       and 5). `acceptTerms` could not: it stamps the time of the call and refuses anyone not an admin now, which would
       rewrite when, and drop by whom, an organization accepted Streamlane's terms. Idempotent, so the backfill runs on
       every deploy until retired. Additive; lockstep: 0.15.0. CI published it all, `organizations` through its trusted
       publisher, whose first publish this was.
-- [x] 0.14.0, 2026-12-29: `organizations`, the family's organizations (Streamlane ADR 0167, SL-1959), the first
+- [x] 0.14.0, 2026-12-29: `organizations`, the family's organizations (Streamlane ADR 0168, SL-1959), the first
       package that depends on a sibling (`sign-in`). Tested against the memory store and DynamoDB's conditions,
       smoke-tested packed, and deployed in crv-sandbox as `family-organizations-sl1959` (prefix
       `/family/organizations/sandbox/sl1959`), where the writer refused a taken address, a member's acceptance and the

@@ -5,7 +5,7 @@ organization role, and the terms it accepted for each product. Every product kee
 here is on a request path; changes go through one writer and reach every product as events.
 
 Why: a person is already the family's (`@coralreefventures/sign-in`), but a company was each product's, so a customer
-of two products was two customers, with two lists of people and two acceptances. Streamlane ADR 0167 records the
+of two products was two customers, with two lists of people and two acceptances. Streamlane ADR 0168 records the
 decision.
 
 ## What it holds

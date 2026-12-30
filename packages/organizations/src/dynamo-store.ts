@@ -59,7 +59,7 @@ export type OrganizationStore = {
   removePerson: (organizationId: OrganizationId, personId: PersonId) => Promise<void>;
   acceptTerms: (terms: OrganizationTerms) => Promise<void>;
   /**
-   * Records an acceptance as it happened, for an import (ADR 0167, decision 5): kept once, never rewritten, and with no
+   * Records an acceptance as it happened, for an import (ADR 0168, decision 5): kept once, never rewritten, and with no
    * check that whoever accepted is an admin now, since they were when they accepted.
    */
   recordTerms: (terms: OrganizationTerms) => Promise<void>;
