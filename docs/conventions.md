@@ -244,8 +244,8 @@ Nothing in the format's own pages names the sibling; Markset stays a neutral for
   privacy claim, or claim that is not true today. A decision that is itself proposed, such as a price, stays marked
   proposed.
 - **Status labels are coralreefventures.com's**, used on each home page: Markset `Open source · v0`, Intentset
-  `Open source · Early release`, Streamlane `Product · In development`, Driftline `Product · In planning`. The precise
-  version goes in a badge or `{{version}}`, not in the label.
+  `Open source · Early release`, Streamlane `Product · In development`, Driftline `Product · In development`. The
+  precise version goes in a badge or `{{version}}`, not in the label.
   The source is `apps/web/lib/product-facts.ts` in coral-reef-site.
 - **The family loop and its shared words** are [`family.md`](family.md): the three parts with these labels, the
   figure in words, and one definition for each term streamlane.app and driftline.app share.
