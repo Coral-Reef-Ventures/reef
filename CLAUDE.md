@@ -45,6 +45,10 @@ packages/
                them to one SiteConfig. `/testing` is clientReach, the server-only walk. `/base.css` is the shared
                global rules and layout tokens; a site's globals.css keeps the colors. Ships .tsx and .module.css as
                source: consumers add it to Next's transpilePackages.
+  docs/        a site's docs section (0.17.0): createDocs(config), which binds the Markset loader, the page tree, the
+               search index, the Markdown twins and llms.txt to one DocsConfig; `/components`, DocsLayout, DocsSearch
+               (the package's one client component) and Prose; `/search`, the ranking, which imports nothing. The
+               main entry imports no component or stylesheet, so a script run by tsx can load it.
   site-tools/  reef-serve, reef-lighthouse, reef-door-bundle and reef-production-release, bins. The one package with a build (tsc on prepack),
                because Node refuses to strip types from a file under node_modules, and a bin is run by Node.
                src/door/ is the gate that locks a site behind coralreefventures.com's door (0.2.0): verify.ts (ES256
@@ -222,8 +226,8 @@ Family conventions: reef's `docs/conventions.md`. Departures, each with its reas
   products.
 - **No source export condition.** Three packages ship TypeScript source as their entry point and site-tools' tests
   import `src/`, so nothing resolves `dist/` in development and there is nothing for a condition to choose between.
-- **No conformance suite, and nothing imports `@markset-lang/parser`**, so the conformance-suite and two-condition
-  tests have nothing to hold.
+- **No conformance suite**: `docs` renders with `@markset-lang/parser` and `render-html` as any consumer does, and
+  Markset holds their conformance itself.
 - **Not yet ported:** the manifests are not checked against the form npm would rewrite them into. site-tools' bins lead
   with `./`, which `npm pkg fix` drops, and its tooling test pins that form; changing it is a package change with a
   release, for its own pull request.
@@ -262,9 +266,17 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
 - `@aws-sdk/client-dynamodb` 3.1141.0 and `aws-cdk-lib` 2.266.0 and `constructs` 10.8.1 (dependency, and optional peer
   and dev, `organizations`), 2026-12-29: the same pins as `sign-in`'s, for the family organizations' store and stack
   (Streamlane SL-1959). No new package: the events need no SDK, since pipes carry the tables' streams to the bus.
+- `@markset-lang/parser` and `@markset-lang/render-html` 0.3.4 (dependency, `docs`), 2026-12-29: the family's own
+  Markset, at the version Streamlane's site already renders its docs with. MIT.
 
 ## Status
 
+- [ ] 0.17.0, 2026-12-29: `docs`, a site's docs section, lifted from Streamlane's `apps/site` for Driftline's to share
+      (DL-124): Markset files rendered at build, the page tree and outline, the search box and its ranking (a copy of
+      the BM25 in Streamlane's `packages/core`, now MIT; Gary approved the move on 2026-12-29), Markdown twins and
+      `llms.txt`. What was Streamlane's own comes in as data (`DocsConfig`): its help section, its diagrams, its name.
+      **Not published**: npm has never seen the package, so its first publish is by hand with the passkey and then its
+      trusted publisher (Publishing, above); the rest release from CI on `v0.17.0` after that. Additive; lockstep.
 - [x] 0.1.0 built, 2026-10-04: the four packages, their tests (the theme fixture test proves both products' theme.css
       byte for byte; the site package renders every component through react-dom/server and walks its own source
       for client components), the smoke test, CI and release workflows. **Not published**: the npm organization does

@@ -1,16 +1,16 @@
 {
   "name": "reef",
   "private": true,
-  "version": "0.16.0",
+  "version": "0.17.0",
   "type": "module",
-  "description": "Shared packages for the Coral Reef family: the public-site shell, its tools, the Mantine theme builder, the contact-form handler, the family's sign-in and its organizations.",
+  "description": "Shared packages for the Coral Reef family: the public-site shell, its docs section, its tools, the Mantine theme builder, the contact-form handler, the family's sign-in and its organizations.",
   "packageManager": "pnpm@11.24.0",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "build": "pnpm --filter @coralreefventures/site-tools run build",
-    "release": "pnpm --filter @coralreefventures/theme --filter @coralreefventures/contact --filter @coralreefventures/sign-in --filter @coralreefventures/organizations --filter @coralreefventures/site-tools --filter @coralreefventures/site publish",
+    "release": "pnpm --filter @coralreefventures/theme --filter @coralreefventures/contact --filter @coralreefventures/sign-in --filter @coralreefventures/organizations --filter @coralreefventures/site-tools --filter @coralreefventures/site --filter @coralreefventures/docs publish",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "biome check .",

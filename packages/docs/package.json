@@ -1,0 +1,51 @@
+{
+  "name": "@coralreefventures/docs",
+  "version": "0.17.0",
+  "description": "A site's docs section: Markset files rendered at build into pages, a page tree, a search box ranked in the reader's browser, Markdown twins and llms.txt, parametrized by one DocsConfig.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Coral-Reef-Ventures/reef.git",
+    "directory": "packages/docs"
+  },
+  "homepage": "https://coralreefventures.com/",
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "docs",
+    "markset",
+    "next",
+    "react",
+    "search",
+    "coral-reef"
+  ],
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./components": "./src/components/index.ts",
+    "./search": "./src/search.ts"
+  },
+  "dependencies": {
+    "@markset-lang/parser": "0.3.4",
+    "@markset-lang/render-html": "0.3.4"
+  },
+  "peerDependencies": {
+    "@mantine/core": "9.6.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

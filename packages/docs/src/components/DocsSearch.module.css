@@ -1,0 +1,90 @@
+.search {
+  /* In the docs' left column, which is as tall as the screen at most, the results scroll under the box. */
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+  margin-bottom: 16px;
+}
+
+.label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.input {
+  flex: none;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--site-bg);
+  color: var(--site-text);
+  font: inherit;
+  font-size: var(--mantine-font-size-sm);
+
+  &::placeholder {
+    color: var(--site-muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-primary-color-filled);
+    outline-offset: 1px;
+  }
+}
+
+.results {
+  min-height: 0;
+  margin-top: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.note {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: var(--mantine-font-size-sm);
+  color: var(--site-muted);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result {
+  display: block;
+  padding: 6px 8px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--site-text);
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--site-band, var(--mantine-primary-color-0));
+  }
+}
+
+.resultTitle {
+  display: block;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 700;
+}
+
+.resultHeading {
+  font-weight: 400;
+}
+
+.resultText {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--site-muted);
+}

@@ -1,6 +1,6 @@
 {
   "name": "@coralreefventures/site-tools",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Command-line tools for a Coral Reef product: serve a site's static export as the host does, gate it with Lighthouse, lock it behind the door, and publish a prod deploy's GitHub release.",
   "license": "MIT",
   "type": "module",
