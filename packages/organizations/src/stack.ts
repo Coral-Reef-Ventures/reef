@@ -34,7 +34,7 @@ export type OrganizationsStackProps = StackProps & {
 };
 
 /**
- * The family's organizations (Streamlane ADR 0167): four tables kept whatever happens to the stack (retained, protected
+ * The family's organizations (Streamlane ADR 0168): four tables kept whatever happens to the stack (retained, protected
  * from deletion, recoverable to a point in time), the writer every product invokes with IAM to change them, and a bus
  * that carries each change, piped from the tables' streams, for each product to apply to its own copy. Nothing here is
  * on a product's request path: a product reads its copy, and reconciles it from the tables when it must.
