@@ -59,6 +59,27 @@ export const createMemoryStore = (): OrganizationStore & { tables: MemoryTables 
       const organization = existing(organizationId);
       organization.products[product] ??= at;
     },
+    turnOffProduct: async (organizationId, product) => {
+      const organization = existing(organizationId);
+      if (!organization.products[product]) {
+        throw new OrganizationRefusal("productOff", `The organization does not use ${product}`);
+      }
+      delete organization.products[product];
+    },
+    removeOrganization: async (organizationId) => {
+      const organization = existing(organizationId);
+      if (Object.keys(organization.products).length > 0) {
+        throw new OrganizationRefusal("invalid", `${organizationId} still uses a product`);
+      }
+      tables.organizations.delete(organizationId);
+      tables.slugs.delete(organization.slug);
+      for (const key of [...tables.people.keys()].filter((key) => key.startsWith(`${organizationId}#`))) {
+        tables.people.delete(key);
+      }
+      for (const key of [...tables.terms.keys()].filter((key) => key.startsWith(`${organizationId}#`))) {
+        tables.terms.delete(key);
+      }
+    },
     addPerson: async (person) => {
       const organization = existing(person.organizationId);
       const key = personKey(person.organizationId, person.personId);

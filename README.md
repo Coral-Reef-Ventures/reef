@@ -10,7 +10,7 @@ wordmarks, colors) are each product's own and are not here. Product code is not 
 
 ## Status
 
-Released, at `0.15.1`, and used by both product sites. Six packages are published under the `@coralreefventures`
+Released, at `0.16.0`, and used by both product sites. Six packages are published under the `@coralreefventures`
 scope: `site`, `site-tools`, `theme`, `contact`, `sign-in` and `organizations`. Every one is public and MIT, released together at one version.
 
 ## Develop

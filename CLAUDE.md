@@ -73,7 +73,7 @@ packages/
                deletion-protected) and the trigger, publishing its names under an SSM prefix, and
                olderVersionProblem, which a deploy chain asks first. Streamlane ADR 0147 is why: one person across
                the family's products.
-  organizations/ the family's organizations (0.14.0; `importOrganization` 0.15.0): each company's address (slug, claimed once for the family),
+  organizations/ the family's organizations (0.14.0; `importOrganization` 0.15.0; `removeProduct` 0.16.0): each company's address (slug, claimed once for the family),
                the products it uses, its people by `person_id` with their role (`admin` or `member`), and each
                product's terms it accepted. createWriterHandler is the one writer, which products invoke with IAM and
                which answers a refusal as data by its code (an address taken, the last admin, a non-admin's
@@ -410,7 +410,12 @@ All pinned exactly, all MIT, Apache-2.0, BSD or ISC. The first group came with t
       product may replace (`rule`), because nothing here imports a product. The repository is required, not
       defaulted, and the release's notes name the run's own workflow. Additive; lockstep: 0.13.0. Streamlane
       switching to it is Streamlane's own item.
-- [ ] 0.15.1, 2026-12-30: `organizations`' pipes are created only after their role's policy, since a pipe checks
+- [ ] 0.16.0, 2026-12-30: `organizations`' `removeProduct`, which takes a product off an organization and removes one
+      left using none, releasing its address, then its people and terms. Streamlane needs it to undo a family
+      organization when its own create fails after the family's claimed the address (SL-1961), and to remove one
+      (SL-1962). The removal is refused while any product is on, so one product never takes an organization another
+      still uses. Proved on the writer in crv-sandbox: removed, its address taken again. Additive; lockstep: 0.16.0.
+- [x] 0.15.1, 2026-12-30: `organizations`' pipes are created only after their role's policy, since a pipe checks
       at creation that its role can read its stream: deploying Streamlane's (SL-1960) failed that check and rolled the
       stack back, leaving its four tables, retained and empty. 0.14.0's proof deploy had passed by timing. A test holds
       each pipe to depend on the policy, and a fresh create in crv-sandbox passed. A fix; lockstep: 0.15.1.

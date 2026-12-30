@@ -67,6 +67,11 @@ Each acceptance is recorded as it happened, whoever made it and whatever their r
 products and acceptances the family lacks and leaves alone what it holds, so the backfill can run on every deploy until
 it is retired; an organization already in the family at another address is refused.
 
+A product that stops using an organization, or undoes one it has just created when its own write fails after the
+family's, sends `{ action: "removeProduct", organizationId, product }` (since 0.16.0). The product comes off; an
+organization left using none is removed, its address free again and its people and terms gone, and the answer is
+`{ ok: true }` alone. An organization another product still uses keeps everything.
+
 ## Keeping a copy
 
 A product adds a rule on the bus (`<prefix>/event-bus-name`) for `source: ["family.organizations"]` and sends it to a

@@ -271,6 +271,41 @@ describe("the family writer", () => {
     ]);
   });
 
+  it("takes a product off an organization, and removes one left using none, its address free again", async () => {
+    const { handle, store } = writer();
+    await handle(create("acme", { products: ["streamlane", "driftline"] }));
+    await handle({ action: "addPerson", organizationId: "ORG1", personId: "bea", role: "member" });
+    await handle({
+      action: "acceptTerms",
+      organizationId: "ORG1",
+      product: "streamlane",
+      version: "1",
+      personId: "ada",
+    });
+
+    expect(await handle({ action: "removeProduct", organizationId: "ORG1", product: "driftline" })).toMatchObject({
+      ok: true,
+      organization: { products: { streamlane: at.toISOString() } },
+    });
+    expect(await handle({ action: "removeProduct", organizationId: "ORG1", product: "driftline" })).toMatchObject({
+      ok: false,
+      refusal: "productOff",
+    });
+
+    expect(await handle({ action: "removeProduct", organizationId: "ORG1", product: "streamlane" })).toEqual({
+      ok: true,
+    });
+    expect(await store.organization("ORG1")).toBeUndefined();
+    expect(await store.peopleOf("ORG1")).toEqual([]);
+    expect(await store.termsOf("ORG1")).toEqual([]);
+    expect(await store.organizationsOf("bea")).toEqual([]);
+    expect(await handle(create("acme"))).toMatchObject({ ok: true, organization: { slug: "acme" } });
+    expect(await handle({ action: "removeProduct", organizationId: "NOPE", product: "streamlane" })).toMatchObject({
+      ok: false,
+      refusal: "noOrganization",
+    });
+  });
+
   it("refuses an action it does not know as invalid, and lets any other failure through", async () => {
     const { handle } = writer();
     expect(await handle({ action: "dance" } as unknown as OrganizationCommand)).toMatchObject({
